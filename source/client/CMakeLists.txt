@@ -25,6 +25,8 @@ list(APPEND SOURCE_CLIENT_CORE
     audio_output.h
     audio_player.cc
     audio_player.h
+    command_line.cc
+    command_line.h
     config.cc
     config.h
     file_error_code.cc
@@ -58,6 +60,7 @@ list(APPEND SOURCE_CLIENT
 list(APPEND SOURCE_CLIENT_TESTS
     ../router/storage/sync_storage.cc
     ../router/storage/sync_storage.h
+    command_line_unittest.cc
     config_unittest.cc
     desktop/authorization_dialog_unittest.cc
     desktop/credentials/credential_combo_box_unittest.cc
