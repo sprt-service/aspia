@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - cli-27-compat
     paths-ignore:
       - 'README.md'
       - 'LICENSE.md'
@@ -28,6 +29,8 @@ jobs:
   build-all-matrix:
     name: ${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.build_type }}
     runs-on: ${{ matrix.os }}
+    # x86 client is an experiment (x86-windows-static); it must not block x64/arm64.
+    continue-on-error: ${{ matrix.arch == 'x86' }}
     strategy:
       # A failed debug job must not cancel the release job that saves the vcpkg cache.
       fail-fast: false
@@ -140,7 +143,9 @@ jobs:
       - name: Dependencies
         id: dependencies
         timeout-minutes: 300
-        run: cmake --preset ci "-DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build"
+        run: |
+          $extra = if ('${{ matrix.arch }}' -eq 'x86') { '-DASPIA_X86_CLIENT=ON' } else { '-DASPIA_X86_CLIENT=OFF' }
+          cmake --preset ci $extra "-DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build"
 
       # Step 9
       # The name of a package in the binary cache is the SHA256 of its vcpkg_abi_info.txt. Packages
@@ -205,6 +210,29 @@ jobs:
 
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
           exit 0
+
+      # Step 13a
+      - name: Collect client exe and checksums
+        id: exe
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arch != 'x86' }}
+        run: |
+          $out = "$env:GITHUB_WORKSPACE/builds/ci/exe-${{ matrix.build_type }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE/builds/ci" -Recurse -Filter aspia_client.exe |
+            Where-Object { $_.FullName -match '${{ matrix.build_type }}' -or $_.FullName -match '(?i)${{ matrix.build_type }}' } | Select-Object -First 1
+          if (-not $exe) { echo "aspia_client.exe not found"; exit 1 }
+          Copy-Item $exe.FullName "$out/aspia_client-${{ matrix.arch }}.exe"
+          Get-ChildItem "$env:GITHUB_WORKSPACE/builds/ci/${{ matrix.build_type }}/*-${{ matrix.arch }}.msi" | Copy-Item -Destination $out
+          Get-ChildItem $out | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object "$out/SHA256SUMS.txt"
+
+      - name: Upload client exe
+        if: ${{ !cancelled() && steps.exe.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-${{ matrix.arch }}-${{ matrix.build_type }}
+          path: ${{ github.workspace }}/builds/ci/exe-${{ matrix.build_type }}/*
+          if-no-files-found: error
+          retention-days: 7
 
       # Step 14
       - name: Upload Artifacts

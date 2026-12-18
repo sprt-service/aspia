@@ -217,7 +217,9 @@ message(STATUS "Git branch: ${GIT_CURRENT_BRANCH}")
 message(STATUS "Git commit: ${GIT_COMMIT_HASH}")
 message(STATUS "Git commit count: ${GIT_COMMIT_COUNT}")
 
-if (WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+option(ASPIA_X86_CLIENT "Build the client on 32-bit Windows (experimental)" OFF)
+
+if (WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT ASPIA_X86_CLIENT)
     set(ASPIA_HOST_ONLY TRUE)
     message(STATUS "Host-only build")
 endif()
