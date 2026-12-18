@@ -247,8 +247,34 @@ void StandaloneClient::onReleaseRouter()
 //--------------------------------------------------------------------------------------------------
 bool StandaloneClient::openSession(const HostConfig& host, proto::peer::SessionType session_type)
 {
-    const ProfileConfig profile = Application::mode() == Application::Mode::STANDALONE_DIRECT ?
+    ProfileConfig profile = Application::mode() == Application::Mode::STANDALONE_DIRECT ?
         ProfileStore::builtInProfile() : ProfileStore().hostProfile(host);
+
+    // The settings of the command line (the options of Aspia 2.7) win over the profile.
+    if (session_type == proto::peer::SESSION_TYPE_DESKTOP && !desktop_overrides_.isEmpty())
+    {
+        proto::control::Config desktop_config = profile.desktopConfig();
+
+        if (desktop_overrides_.audio)
+            desktop_config.set_audio(*desktop_overrides_.audio);
+        if (desktop_overrides_.cursor_shape)
+            desktop_config.set_cursor_shape(*desktop_overrides_.cursor_shape);
+        if (desktop_overrides_.cursor_position)
+            desktop_config.set_cursor_position(*desktop_overrides_.cursor_position);
+        if (desktop_overrides_.clipboard)
+            desktop_config.set_clipboard(*desktop_overrides_.clipboard);
+        if (desktop_overrides_.effects)
+            desktop_config.set_effects(*desktop_overrides_.effects);
+        if (desktop_overrides_.wallpaper)
+            desktop_config.set_wallpaper(*desktop_overrides_.wallpaper);
+        if (desktop_overrides_.lock_at_disconnect)
+            desktop_config.set_lock_at_disconnect(*desktop_overrides_.lock_at_disconnect);
+        if (desktop_overrides_.block_input)
+            desktop_config.set_block_input(*desktop_overrides_.block_input);
+
+        profile.setDesktopConfig(desktop_config);
+    }
+
     ClientWindow* client_window = nullptr;
 
     switch (session_type)

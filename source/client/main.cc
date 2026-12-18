@@ -18,10 +18,16 @@
 
 #include <QSysInfo>
 
+#include <cstdio>
+#include <optional>
+#include <string>
+#include <vector>
+
 #include "version.h"
 #include "base/logging.h"
 #include "base/sys_info.h"
 #include "client/application.h"
+#include "client/command_line.h"
 
 #if defined(Q_OS_MACOS)
 #include "base/process_util.h"
@@ -71,19 +77,85 @@ bool openOnlyDatabase(const QList<Database::Info>& databases)
 }
 
 //--------------------------------------------------------------------------------------------------
-std::optional<proto::peer::SessionType> sessionTypeOption(const QString& name)
+proto::peer::SessionType toSessionType(CommandLineSessionType type)
 {
-    if (name.isEmpty())
-        return UserSettings().sessionType();
-
-    const std::optional<proto::peer::SessionType> session_type = sessionTypeFromArgument(QJsonValue(name));
-    if (!session_type)
+    switch (type)
     {
-        LOG(ERROR) << "Invalid session type:" << name;
-        MsgBox::warning(nullptr, QApplication::translate("Client", "Invalid session type: %1.").arg(name));
-    }
+        case CommandLineSessionType::FILE_TRANSFER:
+            return proto::peer::SESSION_TYPE_FILE_TRANSFER;
 
-    return session_type;
+        case CommandLineSessionType::SYSTEM_INFO:
+            return proto::peer::SESSION_TYPE_SYSTEM_INFO;
+
+        case CommandLineSessionType::CHAT:
+            return proto::peer::SESSION_TYPE_CHAT;
+
+        case CommandLineSessionType::TERMINAL:
+            return proto::peer::SESSION_TYPE_TERMINAL;
+
+        case CommandLineSessionType::DESKTOP:
+        default:
+            return proto::peer::SESSION_TYPE_DESKTOP;
+    }
+}
+
+//--------------------------------------------------------------------------------------------------
+// The command line for the log: the passwords are replaced.
+QStringList redactedArguments(const QStringList& arguments)
+{
+    std::vector<std::string> source;
+    source.reserve(static_cast<size_t>(arguments.size()));
+    for (const QString& argument : arguments)
+        source.push_back(argument.toStdString());
+
+    QStringList result;
+    for (const std::string& argument : redactArguments(source))
+        result.append(QString::fromStdString(argument));
+
+    return result;
+}
+
+//--------------------------------------------------------------------------------------------------
+std::optional<std::string> optionValue(const QCommandLineParser& parser, const char* name)
+{
+    if (!parser.isSet(QString::fromLatin1(name)))
+        return std::nullopt;
+
+    return parser.value(QString::fromLatin1(name)).toStdString();
+}
+
+//--------------------------------------------------------------------------------------------------
+CommandLineValues valuesOf(const QCommandLineParser& parser)
+{
+    CommandLineValues values;
+    values.connect = optionValue(parser, "connect");
+    values.address = optionValue(parser, "address");
+    values.port = optionValue(parser, "port");
+    values.window_title = optionValue(parser, "window-title");
+    values.name = optionValue(parser, "name");
+    values.display_name = optionValue(parser, "display-name");
+    values.session_type = optionValue(parser, "session-type");
+    values.username = optionValue(parser, "username");
+    values.password = optionValue(parser, "password");
+    values.password_stdin = parser.isSet(QStringLiteral("password-stdin"));
+    values.codec = optionValue(parser, "codec");
+    values.color_depth = optionValue(parser, "color-depth");
+    values.compress_ratio = optionValue(parser, "compress-ratio");
+    values.audio = optionValue(parser, "audio");
+    values.cursor_shape = optionValue(parser, "cursor-shape");
+    values.cursor_position = optionValue(parser, "cursor-position");
+    values.clipboard = optionValue(parser, "clipboard");
+    values.desktop_effects = optionValue(parser, "desktop-effects");
+    values.desktop_wallpaper = optionValue(parser, "desktop-wallpaper");
+    values.font_smoothing = optionValue(parser, "font-smoothing");
+    values.clear_clipboard = optionValue(parser, "clear-clipboard");
+    values.lock_at_disconnect = optionValue(parser, "lock-at-disconnect");
+    values.block_remote_input = optionValue(parser, "block-remote-input");
+    values.router_address = optionValue(parser, "router-address");
+    values.router_port = optionValue(parser, "router-port");
+    values.router_username = optionValue(parser, "router-username");
+    values.router_password = optionValue(parser, "router-password");
+    return values;
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -107,9 +179,10 @@ SecureString readPassword()
 
 //--------------------------------------------------------------------------------------------------
 int startStandalone(Application& application, const HostConfig& host, const QString& display_name,
-                    proto::peer::SessionType session_type)
+                    proto::peer::SessionType session_type, const CommandLineDesktopOverrides& desktop)
 {
     StandaloneClient client;
+    client.setDesktopOverrides(desktop);
     if (!client.start(host, display_name, session_type))
         return 0;
 
@@ -118,7 +191,7 @@ int startStandalone(Application& application, const HostConfig& host, const QStr
 
 //--------------------------------------------------------------------------------------------------
 int connectByHostId(Application& application, const HostConfig& host, const QString& display_name,
-                    proto::peer::SessionType session_type)
+                    proto::peer::SessionType session_type, const CommandLineDesktopOverrides& desktop)
 {
     Database::ensureDefaultId(Database::list());
 
@@ -137,12 +210,12 @@ int connectByHostId(Application& application, const HostConfig& host, const QStr
     application.loadSettings(Application::Mode::STANDALONE_ROUTER);
 
     const QString name = display_name.isEmpty() ? SettingsStore().displayName() : display_name;
-    return startStandalone(application, host, name, session_type);
+    return startStandalone(application, host, name, session_type, desktop);
 }
 
 //--------------------------------------------------------------------------------------------------
 int connectByHostAddress(Application& application, const HostConfig& host, const QString& display_name,
-                         proto::peer::SessionType session_type)
+                         proto::peer::SessionType session_type, const CommandLineDesktopOverrides& desktop)
 {
     if (!Address::fromString(host.address(), kDefaultHostTcpPort).isValid())
     {
@@ -159,7 +232,7 @@ int connectByHostAddress(Application& application, const HostConfig& host, const
     }
 
     application.loadSettings(Application::Mode::STANDALONE_DIRECT);
-    return startStandalone(application, host, display_name, session_type);
+    return startStandalone(application, host, display_name, session_type, desktop);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -329,7 +402,11 @@ int main(int argc, char* argv[])
               << "(version:" << SysInfo::operatingSystemVersion()
               <<  "arch:" << SysInfo::operatingSystemArchitecture() << ")";
     LOG(INFO) << "Qt version:" << QT_VERSION_STR;
+#if defined(Q_OS_ANDROID)
     LOG(INFO) << "Command line:" << application.arguments();
+#else
+    LOG(INFO) << "Command line:" << redactedArguments(application.arguments());
+#endif // defined(Q_OS_ANDROID)
 
     if (application.isMigrationFailed())
     {
@@ -353,103 +430,91 @@ int main(int argc, char* argv[])
 
     return application.exec();
 #else
-    QCommandLineOption select_database_option("select-database",
-        QApplication::translate("Client", "Show the database selection dialog."));
-    QCommandLineOption connect_option("connect",
-        QApplication::translate("Client", "Connect to the host with the specified router ID or address."), "host");
-    QCommandLineOption session_type_option("session-type",
-        QApplication::translate("Client", "Session type: desktop, file_transfer, system_info, chat or terminal."),
-        "type");
-    QCommandLineOption window_title_option("window-title",
-        QApplication::translate("Client", "Host name shown in the titles of the session windows."), "title");
-    QCommandLineOption username_option("username",
-        QApplication::translate("Client", "User name for the connection to the host by address."), "name");
-    QCommandLineOption password_stdin_option("password-stdin",
-        QApplication::translate("Client", "Read the password for the connection to the host by address from the "
-                                          "standard input."));
-    QCommandLineOption display_name_option("display-name",
-        QApplication::translate("Client", "Name shown to the host when connecting to it."), "name");
-
     QCommandLineParser parser;
     parser.setApplicationDescription(QApplication::translate("Client", "Aspia Client"));
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addOption(select_database_option);
-    parser.addOption(connect_option);
-    parser.addOption(session_type_option);
-    parser.addOption(window_title_option);
-    parser.addOption(username_option);
-    parser.addOption(password_stdin_option);
-    parser.addOption(display_name_option);
+
+    // The names of 3.x and of 2.7 together, the help shows all of them.
+    for (size_t i = 0; i < kCommandLineOptionsCount; ++i)
+    {
+        const CommandLineOptionSpec& spec = kCommandLineOptions[i];
+        const QString description = QApplication::translate("Client", spec.description);
+
+        if (qstrlen(spec.value_name) == 0)
+            parser.addOption(QCommandLineOption(QString::fromLatin1(spec.name), description));
+        else
+            parser.addOption(QCommandLineOption(QString::fromLatin1(spec.name), description, QString::fromLatin1(spec.value_name)));
+    }
+
     parser.process(application);
 
-    for (const QCommandLineOption* option :
-         { &session_type_option, &window_title_option, &username_option, &password_stdin_option, &display_name_option })
+    const CommandLineConnection connection = resolveConnection(valuesOf(parser));
+    if (!connection.valid)
     {
-        if (parser.isSet(*option) && !parser.isSet(connect_option))
-        {
-            QCommandLineParser::showMessageAndExit(QCommandLineParser::MessageType::Error,
-                QApplication::translate("Client", "Option --%1 can be used only with --connect.")
-                    .arg(option->names().first()) + '\n', 1);
-        }
+        QCommandLineParser::showMessageAndExit(QCommandLineParser::MessageType::Error,
+            QString::fromStdString(connection.error) + '\n', 1);
     }
 
-    if (parser.isSet(connect_option) && isHostId(parser.value(connect_option)))
+    for (const std::string& warning : connection.warnings)
     {
-        for (const QCommandLineOption* option : { &username_option, &password_stdin_option })
-        {
-            if (parser.isSet(*option))
-            {
-                QCommandLineParser::showMessageAndExit(QCommandLineParser::MessageType::Error,
-                    QApplication::translate("Client", "Option --%1 cannot be used with a host ID.")
-                        .arg(option->names().first()) + '\n', 1);
-            }
-        }
+        LOG(WARNING) << QString::fromStdString(warning);
+        fprintf(stderr, "Warning: %s\n", warning.c_str());
     }
 
-    if (parser.isSet(select_database_option) && parser.isSet(connect_option))
+    if (parser.isSet(QStringLiteral("select-database")) && connection.requested)
     {
         QCommandLineParser::showMessageAndExit(QCommandLineParser::MessageType::Error,
             QApplication::translate("Client", "Options --select-database and --connect cannot be used together.") +
             '\n', 1);
     }
 
-    if (parser.isSet(connect_option))
+    if (connection.requested)
     {
-        const std::optional<proto::peer::SessionType> session_type =
-            sessionTypeOption(parser.value(session_type_option));
-        if (!session_type)
-            return 1;
-
-        const QString address = parser.value(connect_option);
-        if (isHostId(address))
-        {
-            return connectByHostId(application,
-                HostConfig::forRouterHost(stringToHostId(address), parser.value(window_title_option)),
-                parser.value(display_name_option), *session_type);
-        }
-
-        if (strIsDigits(address))
-        {
-            LOG(ERROR) << "Invalid host ID:" << address;
-            MsgBox::warning(nullptr, QApplication::translate("Client", "Invalid host ID: %1.").arg(address));
-            return 1;
-        }
+        const proto::peer::SessionType session_type = connection.session_type.has_value() ?
+            toSessionType(*connection.session_type) : UserSettings().sessionType();
+        const QString address = QString::fromStdString(connection.address);
 
         HostConfig host;
-        host.setAddress(address);
-        host.setName(parser.value(window_title_option));
-        host.setUsername(parser.value(username_option));
-        if (parser.isSet(password_stdin_option))
-            host.setPassword(readPassword());
+        if (connection.is_host_id)
+            host = HostConfig::forRouterHost(stringToHostId(address), QString());
+        else
+            host.setAddress(address);
 
-        return connectByHostAddress(application, host, parser.value(display_name_option), *session_type);
+        host.setName(QString::fromStdString(connection.window_title));
+        host.setUsername(QString::fromStdString(connection.username));
+
+        switch (connection.password_source)
+        {
+            case CommandLinePassword::STANDARD_INPUT:
+                host.setPassword(readPassword());
+                break;
+
+            case CommandLinePassword::PLAIN_ARGUMENT:
+                host.setPassword(SecureString::fromUtf8(SecureByteArray(connection.password.data(),
+                                                                         static_cast<qsizetype>(connection.password.size()))));
+                break;
+
+            case CommandLinePassword::NOT_SET:
+                break;
+        }
+
+        // The credentials of the command line replace the saved ones of the address book. Without them the
+        // behavior is the same as before: saved credentials, the dialog, the one-time password.
+        host.setExplicitCredentials(connection.hasCredentials());
+
+        const QString display_name = QString::fromStdString(connection.display_name);
+
+        if (connection.is_host_id)
+            return connectByHostId(application, host, display_name, session_type, connection.desktop);
+
+        return connectByHostAddress(application, host, display_name, session_type, connection.desktop);
     }
 
     const QList<Database::Info> databases = Database::list();
     Database::ensureDefaultId(databases);
 
-    if (parser.isSet(select_database_option) || !openOnlyDatabase(databases))
+    if (parser.isSet(QStringLiteral("select-database")) || !openOnlyDatabase(databases))
     {
         if (AppLock::unlock(true) != AppLock::Result::UNLOCKED)
             return 0;

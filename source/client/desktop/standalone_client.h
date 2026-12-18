@@ -23,6 +23,7 @@
 #include <QSet>
 #include <QWidget>
 
+#include "client/command_line.h"
 #include "client/router/router_types.h"
 
 namespace proto::peer {
@@ -42,6 +43,10 @@ class StandaloneClient final : public QWidget
 public:
     explicit StandaloneClient(QWidget* parent = nullptr);
     ~StandaloneClient() final;
+
+    // The settings of the desktop session given in the command line; they change the profile of the sessions
+    // opened by this client.
+    void setDesktopOverrides(const CommandLineDesktopOverrides& overrides) { desktop_overrides_ = overrides; }
 
     bool start(const HostConfig& host, const QString& display_name, proto::peer::SessionType session_type);
 
@@ -66,6 +71,7 @@ private:
     void fetchConnectionOffers();
 
     QString display_name_;
+    CommandLineDesktopOverrides desktop_overrides_;
     RouterStatusWidget* status_widget_ = nullptr;
     QPointer<RouterController> router_controller_;
     QSet<ClientWindow*> waiting_windows_;
