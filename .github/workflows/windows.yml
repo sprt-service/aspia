@@ -214,7 +214,7 @@ jobs:
       # Step 13a
       - name: Collect client exe and checksums
         id: exe
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arch != 'x86' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $out = "$env:GITHUB_WORKSPACE/builds/ci/exe-${{ matrix.build_type }}"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
@@ -232,7 +232,7 @@ jobs:
           name: client-${{ matrix.arch }}-${{ matrix.build_type }}
           path: ${{ github.workspace }}/builds/ci/exe-${{ matrix.build_type }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
       # Step 14
       - name: Upload Artifacts
@@ -242,7 +242,7 @@ jobs:
           name: build-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.build_type }}
           path: ${{ github.workspace }}/builds/ci/${{ matrix.build_type }}/*-${{ matrix.arch }}.msi
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
       # Step 15
       - name: Upload logs
@@ -255,4 +255,4 @@ jobs:
             ${{ github.workspace }}/builds/ci/vcpkg-manifest-install.log
             ${{ github.workspace }}/builds/ci/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 30
