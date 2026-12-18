@@ -130,7 +130,11 @@ bool ClientWindow::connectToHost(HostConfig host, const ProfileConfig& profile, 
     LOG(INFO) << "Connecting to host";
     setClientTitle(host, session_type_);
 
-    std::optional<std::pair<QString, SecureString>> credentials = storedCredentials(host);
+    // The credentials of the command line win over the saved ones.
+    std::optional<std::pair<QString, SecureString>> credentials;
+    if (!host.hasExplicitCredentials())
+        credentials = storedCredentials(host);
+
     if (credentials.has_value())
     {
         LOG(INFO) << "Using stored credentials of host" << host.address();
@@ -648,7 +652,9 @@ void ClientWindow::askCredentialsAgain()
     HostConfig host = session_state_->host();
 
     // Stored credentials are changed in the host editor, not here.
-    const std::optional<std::pair<QString, SecureString>> stored = storedCredentials(host);
+    // The credentials of the command line are not the saved ones: when they are wrong, the user is asked.
+    const std::optional<std::pair<QString, SecureString>> stored =
+        host.hasExplicitCredentials() ? std::nullopt : storedCredentials(host);
     if (stored.has_value() && !stored->first.isEmpty())
         return;
 

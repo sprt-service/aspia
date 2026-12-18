@@ -426,6 +426,11 @@ public:
     bool isPortable() const { return portable_; }
     void setPortable(bool portable) { portable_ = portable; }
 
+    // The user name or the password come from the command line: they are used instead of the saved
+    // credentials of the address book, and what is missing is asked in the dialog.
+    bool hasExplicitCredentials() const { return explicit_credentials_; }
+    void setExplicitCredentials(bool value) { explicit_credentials_ = value; }
+
 private:
     qint64 entry_id_ = 0;
     QString address_;
@@ -433,6 +438,7 @@ private:
     QString username_;
     SecureString password_;
     bool portable_ = false;
+    bool explicit_credentials_ = false;
 };
 
 const quint32 kAutoQuality = 0;
