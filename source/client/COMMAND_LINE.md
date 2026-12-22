@@ -49,3 +49,14 @@ credentials, then the dialog, then the one-time password `#<id>`.
   device and the second factor, which the command line cannot carry. To use another router, add it to the address
   book of the client.
 * The network protocol and the data formats are not changed.
+
+## First start
+
+On a computer where the client has no database at all, the first start (the window or `--connect` by ID) makes the
+database `Database #1` before anything is asked: a master password of 32 random characters (not shown, not logged),
+kept for the current Windows user by DPAPI so the database opens without a question, and the router `91.210.170.56`,
+user `sprt`, access level Manager, enabled, synchronization off, **with an empty password**. The router does not
+connect until the password is entered in Settings, Router, and saved. Where a database already exists, whatever it
+holds, nothing is written. When DPAPI does not work the client says so, writes the reason (with no secret) to the log,
+creates nothing, and the window offers to make a database with a master password of your own. A connection by ID
+without a database then ends with the same message.

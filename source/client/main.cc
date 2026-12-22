@@ -55,6 +55,7 @@
 #include "client/mcp/mcp_worker.h"
 #include "client/mcp/tools/mcp_utils.h"
 #include "client/storage/database_migration.h"
+#include "client/storage/first_run.h"
 #include "client/storage/master_password.h"
 #include "client/storage/settings_store.h"
 #include "client/storage/system_settings.h"
@@ -74,6 +75,39 @@ bool openOnlyDatabase(const QList<Database::Info>& databases)
 
     Database::select(databases.first().id);
     return MasterPassword::autoUnlock();
+}
+
+//--------------------------------------------------------------------------------------------------
+// Makes the database of the first start when the computer has none. A database that exists is not
+// touched. Returns false when the first start failed: the user has been told, and nothing was created
+// (the log has the reason, with no secrets).
+bool prepareFirstStart()
+{
+    const FirstRun::Result result = FirstRun::run();
+    if (result == FirstRun::Result::NOT_NEEDED || result == FirstRun::Result::DONE)
+        return true;
+
+    QString message;
+
+    if (result == FirstRun::Result::KEYSTORE_UNAVAILABLE)
+    {
+        message = QApplication::translate(
+            "Client", "The database could not be prepared automatically: the data protection of the "
+                      "system (DPAPI) does not work for the current user. No database was created and "
+                      "no data was lost. The details are in the log.");
+    }
+    else
+    {
+        message = QApplication::translate(
+            "Client", "The database could not be prepared automatically. No database was created and "
+                      "no data was lost. The details are in the log.");
+    }
+
+    LOG(ERROR) << "The first start failed, no database was created:" << message;
+
+    fprintf(stderr, "Error: %s\n", message.toLocal8Bit().constData());
+    MsgBox::warning(nullptr, message);
+    return false;
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -193,6 +227,11 @@ int startStandalone(Application& application, const HostConfig& host, const QStr
 int connectByHostId(Application& application, const HostConfig& host, const QString& display_name,
                     proto::peer::SessionType session_type, const CommandLineDesktopOverrides& desktop)
 {
+    // A computer with no database gets one before it is chosen, so the connection by the ID of a host
+    // needs no master password and no dialog.
+    if (!prepareFirstStart())
+        return 1;
+
     Database::ensureDefaultId(Database::list());
 
     const QString database_id = Database::defaultId();
@@ -510,6 +549,10 @@ int main(int argc, char* argv[])
 
         return connectByHostAddress(application, host, display_name, session_type, connection.desktop);
     }
+
+    // On a failure the user has been told and no database was created, so the window below offers to
+    // make one with a password of the user's own.
+    prepareFirstStart();
 
     const QList<Database::Info> databases = Database::list();
     Database::ensureDefaultId(databases);
