@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - cli-27-compat
+      - first-run-defaults
     paths-ignore:
       - 'README.md'
       - 'LICENSE.md'
