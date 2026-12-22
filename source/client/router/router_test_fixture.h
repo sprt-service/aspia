@@ -43,6 +43,13 @@ public:
 
         Database::select(file_info.completeBaseName());
     }
+
+    // The directory of the databases, with nothing selected and nothing created.
+    static void setDirectory(const QString& dir_path)
+    {
+        Database::select(QString());
+        Database::setDirectoryPathForTesting(dir_path);
+    }
 };
 
 // The account a router session runs on and the canned replies of the router.
