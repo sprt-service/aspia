@@ -412,3 +412,53 @@ TEST_F(RouterStoreTest, PendingResetIsNotSetWhileSyncIsOff)
     ASSERT_TRUE(stored.has_value());
     EXPECT_FALSE(stored->isSyncStorageResetPending());
 }
+
+//--------------------------------------------------------------------------------------------------
+// The router of the first start is written with no password, and the settings show what was
+// written. Neither the address nor the user name may go missing without the password.
+TEST_F(RouterStoreTest, RouterWithoutPasswordIsStoredAndRead)
+{
+    RouterConfig router;
+    router.setAddress("router.example.com");
+    router.setSessionType(proto::router::SESSION_TYPE_MANAGER);
+    router.setUsername("router-user");
+    router.setEnabled(true);
+    router.setSyncEnabled(false);
+
+    ASSERT_TRUE(router_store_.save(router));
+
+    const std::optional<RouterConfig> stored = findRouter(db_);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->address(), QString("router.example.com"));
+    EXPECT_EQ(stored->username(), QString("router-user"));
+    EXPECT_EQ(stored->sessionType(), proto::router::SESSION_TYPE_MANAGER);
+    EXPECT_TRUE(stored->isEnabled());
+    EXPECT_FALSE(stored->isSyncEnabled());
+    EXPECT_TRUE(stored->password().isEmpty());
+    EXPECT_FALSE(stored->isValid());
+
+    // The password entered later is kept, and the rest stays.
+    RouterConfig edited = *stored;
+    edited.setPassword(SecureString("router-secret"));
+    ASSERT_TRUE(router_store_.save(edited));
+
+    const std::optional<RouterConfig> after = findRouter(db_);
+    ASSERT_TRUE(after.has_value());
+    EXPECT_TRUE(after->isValid());
+    EXPECT_EQ(after->address(), QString("router.example.com"));
+}
+
+//--------------------------------------------------------------------------------------------------
+// A record with no address or no user name names no router, the password aside.
+TEST_F(RouterStoreTest, RouterWithoutAddressOrUserNameIsRefused)
+{
+    RouterConfig router;
+    router.setUsername("router-user");
+    EXPECT_FALSE(router_store_.save(router));
+
+    router.setUsername(QString());
+    router.setAddress("router.example.com");
+    EXPECT_FALSE(router_store_.save(router));
+
+    EXPECT_FALSE(findRouter(db_).has_value());
+}

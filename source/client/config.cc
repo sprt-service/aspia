@@ -105,7 +105,13 @@ RouterConfig::RouterConfig()
 //--------------------------------------------------------------------------------------------------
 bool RouterConfig::isValid() const
 {
-    return !address_.isEmpty() && !username_.isEmpty() && !password_.isEmpty();
+    return isStorable() && !password_.isEmpty();
+}
+
+//--------------------------------------------------------------------------------------------------
+bool RouterConfig::isStorable() const
+{
+    return !address_.isEmpty() && !username_.isEmpty();
 }
 
 //--------------------------------------------------------------------------------------------------

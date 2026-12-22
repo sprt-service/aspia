@@ -38,7 +38,13 @@ class RouterConfig final
 public:
     RouterConfig();
 
+    // The router can be connected to: the address, the user name and the password are set.
     bool isValid() const;
+
+    // The record can be kept in the database. The password may be empty: a router written by the
+    // first start waits for the user to enter it. Such a record is shown in the settings but is not
+    // connected to (see isValid()).
+    bool isStorable() const;
 
     bool hasSameAddress(const RouterConfig& other) const;
 

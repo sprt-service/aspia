@@ -278,7 +278,7 @@ bool RouterStore::setSyncStorageResetPending(const RouterConfig& router)
 //--------------------------------------------------------------------------------------------------
 bool RouterStore::writeConfig(const RouterConfig& router)
 {
-    if (!router.isValid())
+    if (!router.isStorable())
     {
         LOG(ERROR) << "Invalid parameters";
         return false;

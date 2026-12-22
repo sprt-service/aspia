@@ -481,7 +481,8 @@ bool hasValidRouter(const BackupContent& content)
     config.setUsername(QString::fromStdString(router.username()));
     config.setPassword(toSecureString(router.password()));
 
-    if (!config.isValid())
+    // A router of the first start has no password yet, and its backup has to be restorable.
+    if (!config.isStorable())
         return false;
 
     return isValidSessionType(router.session_type());

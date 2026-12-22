@@ -127,3 +127,25 @@ TEST(RouterConfigTest, SyncConfirmationIsNeededUnlessTheAccountOrTheUserIsKnown)
     another.setSyncEnabled(false);
     EXPECT_FALSE(stored.isSyncConfirmationNeeded(another));
 }
+
+//--------------------------------------------------------------------------------------------------
+// The router of the first start has no password. It can be kept, but it can not be connected to.
+TEST(RouterConfigTest, RouterWithoutPasswordIsStorableButNotValid)
+{
+    RouterConfig config = makeConfig();
+    EXPECT_TRUE(config.isValid());
+    EXPECT_TRUE(config.isStorable());
+
+    config.setPassword(SecureString());
+    EXPECT_FALSE(config.isValid());
+    EXPECT_TRUE(config.isStorable());
+
+    config.setUsername(QString());
+    EXPECT_FALSE(config.isValid());
+    EXPECT_FALSE(config.isStorable());
+
+    config = makeConfig();
+    config.setAddress(QString());
+    EXPECT_FALSE(config.isValid());
+    EXPECT_FALSE(config.isStorable());
+}
