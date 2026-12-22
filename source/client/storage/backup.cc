@@ -231,7 +231,10 @@ Backup::Result collectContent(Database& db, BackupContent* data, Backup::Report*
         return Backup::Result::UNREADABLE_RECORD;
     }
 
-    const bool has_router = router_found == Database::FindResult::FOUND;
+    // A router of the first start has no password yet. The file would carry a record that an import
+    // refuses (see hasValidRouter()) and take the whole file with it, so it does not carry one: there
+    // is nothing of the user's in the record.
+    const bool has_router = router_found == Database::FindResult::FOUND && router.isValid();
 
     QHash<qint64, QString> group_guids;
     for (const LocalGroupConfig& group : std::as_const(groups))
@@ -481,8 +484,7 @@ bool hasValidRouter(const BackupContent& content)
     config.setUsername(QString::fromStdString(router.username()));
     config.setPassword(toSecureString(router.password()));
 
-    // A router of the first start has no password yet, and its backup has to be restorable.
-    if (!config.isStorable())
+    if (!config.isValid())
         return false;
 
     return isValidSessionType(router.session_type());

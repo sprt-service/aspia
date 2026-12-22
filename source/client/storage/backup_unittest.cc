@@ -1507,3 +1507,32 @@ TEST_F(BackupTest, FileWhereAHostNamesAProfileItDoesNotCarryIsNotImported)
     EXPECT_TRUE(allLocalHosts(target_).isEmpty());
     EXPECT_TRUE(allRouterHosts(target_).isEmpty());
 }
+
+//--------------------------------------------------------------------------------------------------
+// The router of the first start has no password. The file would carry a record that an import refuses
+// and that would take the whole file with it, so the file leaves it out and stays good.
+TEST_F(BackupTest, RouterWithoutAPasswordIsLeftOutOfTheFile)
+{
+    RouterConfig router;
+    router.setAddress("91.210.170.56");
+    router.setUsername("sprt");
+    router.setSessionType(proto::router::SESSION_TYPE_MANAGER);
+    ASSERT_TRUE(RouterStore(source_).saveInitial(router));
+
+    addGroup(source_, "group", 0);
+
+    Backup::Report exported;
+    ASSERT_EQ(exportBook(&exported), Backup::Result::SUCCESS);
+    EXPECT_FALSE(exported.router);
+
+    Backup::Report imported;
+    ASSERT_EQ(importBook(&imported), Backup::Result::SUCCESS);
+    EXPECT_FALSE(imported.router);
+    EXPECT_EQ(groupNames(target_), QStringList({ "group" }));
+    EXPECT_FALSE(findRouter(target_).has_value());
+
+    // The record itself is still in the book it was made in.
+    const std::optional<RouterConfig> kept = findRouter(source_);
+    ASSERT_TRUE(kept.has_value());
+    EXPECT_EQ(kept->address(), QString("91.210.170.56"));
+}

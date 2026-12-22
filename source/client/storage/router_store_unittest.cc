@@ -415,8 +415,8 @@ TEST_F(RouterStoreTest, PendingResetIsNotSetWhileSyncIsOff)
 
 //--------------------------------------------------------------------------------------------------
 // The router of the first start is written with no password, and the settings show what was
-// written. Neither the address nor the user name may go missing without the password.
-TEST_F(RouterStoreTest, RouterWithoutPasswordIsStoredAndRead)
+// written. The rule that the user's own save needs a password is not loosened by it.
+TEST_F(RouterStoreTest, InitialRouterIsStoredWithoutAPasswordAndRead)
 {
     RouterConfig router;
     router.setAddress("router.example.com");
@@ -425,7 +425,11 @@ TEST_F(RouterStoreTest, RouterWithoutPasswordIsStoredAndRead)
     router.setEnabled(true);
     router.setSyncEnabled(false);
 
-    ASSERT_TRUE(router_store_.save(router));
+    // The ordinary save refuses it, and refuses it before anything is written.
+    EXPECT_FALSE(router_store_.save(router));
+    EXPECT_FALSE(findRouter(db_).has_value());
+
+    ASSERT_TRUE(router_store_.saveInitial(router));
 
     const std::optional<RouterConfig> stored = findRouter(db_);
     ASSERT_TRUE(stored.has_value());
@@ -437,7 +441,7 @@ TEST_F(RouterStoreTest, RouterWithoutPasswordIsStoredAndRead)
     EXPECT_TRUE(stored->password().isEmpty());
     EXPECT_FALSE(stored->isValid());
 
-    // The password entered later is kept, and the rest stays.
+    // The password entered later is kept through the save the settings make, and the rest stays.
     RouterConfig edited = *stored;
     edited.setPassword(SecureString("router-secret"));
     ASSERT_TRUE(router_store_.save(edited));
@@ -446,19 +450,67 @@ TEST_F(RouterStoreTest, RouterWithoutPasswordIsStoredAndRead)
     ASSERT_TRUE(after.has_value());
     EXPECT_TRUE(after->isValid());
     EXPECT_EQ(after->address(), QString("router.example.com"));
+    EXPECT_EQ(after->sessionType(), proto::router::SESSION_TYPE_MANAGER);
+
+    // And the ordinary save still does not let the password go.
+    edited.setPassword(SecureString());
+    EXPECT_FALSE(router_store_.save(edited));
+    EXPECT_TRUE(findRouter(db_)->isValid());
 }
 
 //--------------------------------------------------------------------------------------------------
-// A record with no address or no user name names no router, the password aside.
-TEST_F(RouterStoreTest, RouterWithoutAddressOrUserNameIsRefused)
+// The record of the first start is never written over one that is there, a router of the user above
+// all.
+TEST_F(RouterStoreTest, InitialRouterDoesNotReplaceARouter)
+{
+    addRouter();
+
+    RouterConfig initial;
+    initial.setAddress("91.210.170.56");
+    initial.setUsername("sprt");
+    initial.setSessionType(proto::router::SESSION_TYPE_MANAGER);
+
+    EXPECT_FALSE(router_store_.saveInitial(initial));
+
+    const std::optional<RouterConfig> stored = findRouter(db_);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->address(), QString("router.example.com"));
+    EXPECT_EQ(stored->password(), SecureString("router-secret"));
+}
+
+//--------------------------------------------------------------------------------------------------
+// Nor over one that does not open: it holds what the user entered, the key of which is not at hand.
+TEST_F(RouterStoreTest, InitialRouterDoesNotReplaceARouterThatDoesNotOpen)
+{
+    addRouter();
+
+    {
+        SqlDatabase raw;
+        ASSERT_TRUE(raw.open(file_path_));
+        ASSERT_TRUE(raw.exec("UPDATE settings SET value='AA==' WHERE name='router'"));
+    }
+
+    RouterConfig initial;
+    initial.setAddress("91.210.170.56");
+    initial.setUsername("sprt");
+
+    EXPECT_FALSE(router_store_.saveInitial(initial));
+
+    RouterConfig stored;
+    EXPECT_EQ(RouterStore(db_).find(&stored), Database::FindResult::UNREADABLE);
+}
+
+//--------------------------------------------------------------------------------------------------
+// No address or no user name names no router, whichever way it is written.
+TEST_F(RouterStoreTest, InitialRouterNeedsAnAddressAndAUserName)
 {
     RouterConfig router;
     router.setUsername("router-user");
-    EXPECT_FALSE(router_store_.save(router));
+    EXPECT_FALSE(router_store_.saveInitial(router));
 
     router.setUsername(QString());
     router.setAddress("router.example.com");
-    EXPECT_FALSE(router_store_.save(router));
+    EXPECT_FALSE(router_store_.saveInitial(router));
 
     EXPECT_FALSE(findRouter(db_).has_value());
 }

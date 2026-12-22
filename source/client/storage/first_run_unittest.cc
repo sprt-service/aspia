@@ -33,6 +33,7 @@
 #include "base/crypto/random.h"
 #include "base/sql/sql_database.h"
 #include "client/router/router_test_fixture.h"
+#include "client/storage/database_test_base.h"
 #include "client/storage/master_password.h"
 #include "client/storage/router_store.h"
 #include "client/storage/settings_store.h"
@@ -613,4 +614,47 @@ TEST_F(FirstRunTest, FinishedMarkDoesNotMakeALeftover)
     EXPECT_FALSE(FirstRun::isUnfinished(path));
     EXPECT_EQ(FirstRun::run(), FirstRun::Result::NOT_NEEDED);
     EXPECT_EQ(databaseFiles().size(), 1);
+}
+
+//--------------------------------------------------------------------------------------------------
+// The master password is changed some day, and every record is read and written back under the new
+// key. The router with no password must go through that: a refusal would make the password of the
+// database impossible to change before the password of the router is entered.
+TEST_F(FirstRunTest, RouterWithoutAPasswordSurvivesAChangeOfTheMasterKey)
+{
+    ASSERT_EQ(FirstRun::run(), FirstRun::Result::DONE);
+
+    const QString id = Database::defaultId();
+    Database::select(id);
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    ASSERT_EQ(reencrypt(Database::instance(), SecureByteArray(Random::byteArray(32)),
+                        Random::byteArray(32), Random::byteArray(48)),
+              Database::ReencryptResult::DONE);
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.username(), QString("sprt"));
+    EXPECT_TRUE(router.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The store does not take a router without the password from the user's own save.
+TEST_F(FirstRunTest, UserSaveOfARouterWithoutPasswordStaysRefused)
+{
+    ASSERT_EQ(FirstRun::run(), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+
+    router.setAddress("another.example.com");
+    EXPECT_FALSE(RouterStore().save(router));
+
+    RouterConfig after;
+    ASSERT_EQ(RouterStore().find(&after), Database::FindResult::FOUND);
+    EXPECT_EQ(after.address(), QString("91.210.170.56"));
 }

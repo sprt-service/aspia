@@ -91,8 +91,45 @@ Database::FindResult RouterStore::find(RouterConfig* router) const
 }
 
 //--------------------------------------------------------------------------------------------------
+bool RouterStore::saveInitial(const RouterConfig& router)
+{
+    if (!router.isStorable())
+    {
+        LOG(ERROR) << "Invalid parameters";
+        return false;
+    }
+
+    SqlTransaction transaction(db());
+    if (!transaction.begin(SqlTransaction::Mode::IMMEDIATE))
+    {
+        LOG(ERROR) << "Unable to begin transaction";
+        return false;
+    }
+
+    RouterConfig stored;
+    if (find(&stored) != Database::FindResult::NOT_FOUND)
+    {
+        LOG(ERROR) << "The database has a router already, it is not replaced";
+        return false;
+    }
+
+    if (!writeConfig(router))
+        return false;
+
+    return transaction.commit();
+}
+
+//--------------------------------------------------------------------------------------------------
 bool RouterStore::save(const RouterConfig& router)
 {
+    // One that could never be connected to does not get in. The record of the first start has its own
+    // way in, saveInitial().
+    if (!router.isValid())
+    {
+        LOG(ERROR) << "Invalid parameters";
+        return false;
+    }
+
     SqlTransaction transaction(db());
     if (!transaction.begin(SqlTransaction::Mode::IMMEDIATE))
     {
@@ -278,6 +315,8 @@ bool RouterStore::setSyncStorageResetPending(const RouterConfig& router)
 //--------------------------------------------------------------------------------------------------
 bool RouterStore::writeConfig(const RouterConfig& router)
 {
+    // The password may be empty here: the record of the first start is written, and read back to be
+    // re-encrypted, with none. What can not be connected to is kept out by save().
     if (!router.isStorable())
     {
         LOG(ERROR) << "Invalid parameters";

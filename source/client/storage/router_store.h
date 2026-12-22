@@ -27,7 +27,12 @@ public:
     explicit RouterStore(Database& db = Database::instance());
 
     Database::FindResult find(RouterConfig* router) const;
+    // Writes the router the user entered: the password is required.
     bool save(const RouterConfig& router);
+
+    // Writes the router of the first start, which has no password yet. Refused when the database has a
+    // router already or the record does not open: whatever is there is never replaced.
+    bool saveInitial(const RouterConfig& router);
     Database::SyncResult setSyncStorage(const RouterConfig& router, const QByteArray& storage_id,
         const SecureByteArray& key, bool reset);
     bool setSyncStorageResetPending(const RouterConfig& router);

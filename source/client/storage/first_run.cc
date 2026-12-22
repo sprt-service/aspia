@@ -179,7 +179,7 @@ FirstRun::Result setUp(const QString& id, const SecureString& password, const Fi
     router.setSyncEnabled(false);
 
     RouterStore router_store(db);
-    if (!router_store.save(router))
+    if (!router_store.saveInitial(router))
     {
         LOG(ERROR) << "Unable to write the router";
         return FirstRun::Result::FAILED;
