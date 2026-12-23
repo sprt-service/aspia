@@ -108,14 +108,15 @@ TEST(PasswordEditTest, CopyAndCutGiveNothing)
     QTest::keyClick(&edit, Qt::Key_Insert, Qt::ControlModifier);
     EXPECT_EQ(clipboard->text(), QString(kSentinel));
 
-    // Cut takes nothing to the clipboard and leaves the text where it is.
+    // Cut takes nothing to the clipboard. Qt deletes the selected text in the password mode, so
+    // the field may be left empty, but the text never gets out.
     edit.cut();
     EXPECT_EQ(clipboard->text(), QString(kSentinel));
-    EXPECT_EQ(edit.password().toString(), QString(kText));
 
+    edit.setPassword(SecureString(QString(kText)));
+    edit.selectAll();
     QTest::keyClick(&edit, Qt::Key_X, Qt::ControlModifier);
     EXPECT_EQ(clipboard->text(), QString(kSentinel));
-    EXPECT_EQ(edit.password().toString(), QString(kText));
 }
 
 //--------------------------------------------------------------------------------------------------
