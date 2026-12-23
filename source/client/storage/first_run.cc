@@ -35,6 +35,7 @@
 #include "client/storage/database_store.h"
 #include "client/storage/master_password.h"
 #include "client/storage/router_store.h"
+#include "client/storage/secret_slot.h"
 #include "client/storage/settings_store.h"
 #include "client/storage/unlock_store.h"
 #include "client/storage/user_settings.h"
@@ -109,7 +110,9 @@ bool removeDatabaseFiles(const QString& file_path)
 
 //--------------------------------------------------------------------------------------------------
 // Fills the database |id| that is made and empty. Nothing of what is written here is logged.
-FirstRun::Result setUp(const QString& id, const SecureString& password, const FirstRun::Keystore& keystore)
+// |router_password| is the password of the router from the secret slot, empty when there is none.
+FirstRun::Result setUp(const QString& id, const SecureString& password, const SecureString& router_password,
+                       const FirstRun::Keystore& keystore)
 {
     Database::select(id);
 
@@ -170,13 +173,15 @@ FirstRun::Result setUp(const QString& id, const SecureString& password, const Fi
         return FirstRun::Result::KEYSTORE_UNAVAILABLE;
     }
 
-    // The password of the router is not known, it is left empty for the user to enter.
+    // The password of the router is the one of the secret slot. Without it the field stays empty for
+    // the user to enter. The text of the password is neither logged nor kept after the record is written.
     RouterConfig router;
     router.setAddress(QString::fromLatin1(FirstRun::kRouterAddress));
     router.setUsername(QString::fromLatin1(FirstRun::kRouterUserName));
     router.setSessionType(proto::router::SESSION_TYPE_MANAGER);
     router.setEnabled(true);
     router.setSyncEnabled(false);
+    router.setPassword(router_password);
 
     RouterStore router_store(db);
     if (!router_store.saveInitial(router))
@@ -189,9 +194,16 @@ FirstRun::Result setUp(const QString& id, const SecureString& password, const Fi
     if (router_store.find(&stored) != Database::FindResult::FOUND ||
         stored.address() != router.address() || stored.username() != router.username() ||
         stored.sessionType() != router.sessionType() || !stored.isEnabled() || stored.isSyncEnabled() ||
-        !stored.password().isEmpty())
+        stored.password() != router_password)
     {
         LOG(ERROR) << "The router is not what was written";
+        return FirstRun::Result::FAILED;
+    }
+
+    // A router with the password is whole and connects by itself; one without it waits for the user.
+    if (router_password.isEmpty() ? stored.isValid() : !stored.isValid())
+    {
+        LOG(ERROR) << "The router is not in the state that the password of the slot asks for";
         return FirstRun::Result::FAILED;
     }
 
@@ -303,6 +315,15 @@ FirstRun::Result FirstRun::run()
 // static
 FirstRun::Result FirstRun::run(const Keystore& keystore)
 {
+    // The password of the slot lives in the secure string only for the length of this call; the copy
+    // of the slot that it was read from is cleaned at once. An empty or a damaged slot gives nothing.
+    return run(keystore, secret_slot::embeddedPassword());
+}
+
+//--------------------------------------------------------------------------------------------------
+// static
+FirstRun::Result FirstRun::run(const Keystore& keystore, const SecureString& router_password)
+{
     const QString dir_path = Database::directoryPath();
     if (dir_path.isEmpty())
     {
@@ -352,7 +373,7 @@ FirstRun::Result FirstRun::run(const Keystore& keystore)
         return Result::FAILED;
     }
 
-    const Result result = setUp(id, password, keystore);
+    const Result result = setUp(id, password, router_password, keystore);
     password.clear();
 
     if (result != Result::DONE)

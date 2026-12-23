@@ -27,7 +27,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <memory>
+#include <string>
 
 #include "base/crypto/data_cryptor.h"
 #include "base/crypto/random.h"
@@ -36,6 +38,7 @@
 #include "client/storage/database_test_base.h"
 #include "client/storage/master_password.h"
 #include "client/storage/router_store.h"
+#include "client/storage/secret_slot.h"
 #include "client/storage/settings_store.h"
 #include "client/storage/unlock_store.h"
 #include "client/storage/user_settings.h"
@@ -657,4 +660,190 @@ TEST_F(FirstRunTest, UserSaveOfARouterWithoutPasswordStaysRefused)
     RouterConfig after;
     ASSERT_EQ(RouterStore().find(&after), Database::FindResult::FOUND);
     EXPECT_EQ(after.address(), QString("91.210.170.56"));
+}
+
+//--------------------------------------------------------------------------------------------------
+// The tests below put a made-up value into the slot. The real password is never used here.
+namespace {
+
+const char kDummyRouterPassword[] = "TEST-ONLY-not-a-real-password-0123";
+
+//--------------------------------------------------------------------------------------------------
+std::array<uint8_t, secret_slot::kSlotSize> slotWith(const std::string& password)
+{
+    std::array<uint8_t, secret_slot::kSlotSize> slot;
+    EXPECT_TRUE(secret_slot::makeFilled(
+        slot.data(), reinterpret_cast<const uint8_t*>(password.data()), password.size()));
+    return slot;
+}
+
+} // namespace
+
+//--------------------------------------------------------------------------------------------------
+// The password of the slot goes into the router of the first start: the record is whole, the router
+// connects by itself, and the rest of the record is what it was.
+TEST_F(FirstRunTest, RouterTakesThePasswordOfTheSlot)
+{
+    const auto slot = slotWith(kDummyRouterPassword);
+    const SecureString password = secret_slot::passwordFrom(slot.data(), slot.size());
+    ASSERT_FALSE(password.isEmpty());
+
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), password), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+
+    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.username(), QString("sprt"));
+    EXPECT_EQ(router.sessionType(), proto::router::SESSION_TYPE_MANAGER);
+    EXPECT_TRUE(router.isEnabled());
+    EXPECT_FALSE(router.isSyncEnabled());
+    EXPECT_EQ(router.password(), SecureString(QString(kDummyRouterPassword)));
+    EXPECT_TRUE(router.isValid());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The password is kept in the database encrypted: it is nowhere in the file as it is.
+TEST_F(FirstRunTest, PasswordOfTheSlotIsNotInTheFileAsText)
+{
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), SecureString(QString(kDummyRouterPassword))),
+              FirstRun::Result::DONE);
+
+    Database::select(QString());
+
+    for (const QString& name : QDir(dir_.path()).entryList(QDir::Files))
+    {
+        QFile file(QDir(dir_.path()).filePath(name));
+        ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+        EXPECT_FALSE(file.readAll().contains(kDummyRouterPassword)) << name.toStdString();
+    }
+}
+
+//--------------------------------------------------------------------------------------------------
+// The slot as the build leaves it gives no password, so the router is the one that waits for the
+// user. Nothing of the slot (its text, the marker) becomes a password.
+TEST_F(FirstRunTest, EmptySlotLeavesTheRouterWithoutAPassword)
+{
+    std::array<uint8_t, secret_slot::kSlotSize> slot;
+    secret_slot::makeEmpty(slot.data());
+
+    secret_slot::Status status = secret_slot::Status::VALID;
+    const SecureString password = secret_slot::passwordFrom(slot.data(), slot.size(), &status);
+    EXPECT_EQ(status, secret_slot::Status::UNPATCHED);
+    ASSERT_TRUE(password.isEmpty());
+
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), password), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_TRUE(router.password().isEmpty());
+    EXPECT_FALSE(router.isValid());
+}
+
+//--------------------------------------------------------------------------------------------------
+// A damaged slot is the same as an empty one: whatever was left in it is not used.
+TEST_F(FirstRunTest, DamagedSlotLeavesTheRouterWithoutAPassword)
+{
+    auto slot = slotWith(kDummyRouterPassword);
+    slot[secret_slot::kPayloadOffset] ^= 0x01;
+
+    const SecureString password = secret_slot::passwordFrom(slot.data(), slot.size());
+    ASSERT_TRUE(password.isEmpty());
+
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), password), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_TRUE(router.password().isEmpty());
+    EXPECT_FALSE(router.isValid());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The image of the tests is built with the slot empty, so the first start of the program as it is
+// makes the router without a password.
+TEST_F(FirstRunTest, ImageWithTheSlotAsBuiltMakesTheRouterWithoutAPassword)
+{
+    ASSERT_EQ(FirstRun::run(), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_TRUE(router.password().isEmpty());
+    EXPECT_FALSE(router.isValid());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The longest password the slot holds goes through whole.
+TEST_F(FirstRunTest, LongestPasswordOfTheSlotIsKeptWhole)
+{
+    const std::string text(secret_slot::kPayloadSize, 'k');
+    const auto slot = slotWith(text);
+    const SecureString password = secret_slot::passwordFrom(slot.data(), slot.size());
+    ASSERT_EQ(password.size(), static_cast<qsizetype>(secret_slot::kPayloadSize));
+
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), password), FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_EQ(router.password(), password);
+    EXPECT_TRUE(router.isValid());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The router with the password of the slot goes through a change of the master key as it is.
+TEST_F(FirstRunTest, RouterWithThePasswordOfTheSlotSurvivesAChangeOfTheMasterKey)
+{
+    ASSERT_EQ(FirstRun::run(FirstRun::Keystore::system(), SecureString(QString(kDummyRouterPassword))),
+              FirstRun::Result::DONE);
+
+    Database::select(Database::defaultId());
+    ASSERT_TRUE(MasterPassword::autoUnlock());
+
+    ASSERT_EQ(reencrypt(Database::instance(), SecureByteArray(Random::byteArray(32)),
+                        Random::byteArray(32), Random::byteArray(48)),
+              Database::ReencryptResult::DONE);
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_EQ(router.password(), SecureString(QString(kDummyRouterPassword)));
+}
+
+//--------------------------------------------------------------------------------------------------
+// The slot is for the first start only: a database that exists is not touched, with the password in
+// the slot or without it, and the router of the user keeps its own password.
+TEST_F(FirstRunTest, PasswordOfTheSlotDoesNotChangeAnExistingDatabase)
+{
+    const QString id = makeUserDatabase("Mine");
+    const QString file_name = id + ".db3";
+    const QByteArray before = hashOf(file_name);
+
+    UserSettings().setDefaultDatabase(id);
+
+    EXPECT_EQ(FirstRun::run(FirstRun::Keystore::system(), SecureString(QString(kDummyRouterPassword))),
+              FirstRun::Result::NOT_NEEDED);
+
+    EXPECT_EQ(databaseFiles(), QStringList({ file_name }));
+    EXPECT_EQ(hashOf(file_name), before);
+
+    Database::select(id);
+    ASSERT_EQ(MasterPassword::unlock(SecureString(QString(kMasterPassword))), MasterPassword::Result::SUCCESS);
+
+    RouterConfig router;
+    ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
+    EXPECT_EQ(router.address(), QString("router.example.com"));
+    EXPECT_EQ(router.password(), SecureString("router-secret"));
 }

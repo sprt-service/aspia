@@ -36,7 +36,9 @@
 //  - a master password of random characters, which no one sees and nothing logs. The database is
 //    opened with the key that the keystore of the system (DPAPI of Windows) keeps for the current
 //    user, so the password can not be recovered without the keystore;
-//  - the router: address, user name, "Manager", enabled, no synchronization, no password.
+//  - the router: address, user name, "Manager", enabled, no synchronization. The password of the router
+//    is the one that a tool wrote into the secret slot of the image after the build (secret_slot.h). A
+//    slot that is empty or damaged gives no password, and the router waits for the user to enter it.
 //
 // The database is made so that it is never left unreachable: the keystore is checked before anything
 // is created, the key kept by the keystore is read back and tried on the database before the work is
@@ -79,9 +81,14 @@ public:
     // generator fails. Public for the tests; the password is not shown or logged by anything.
     static SecureString generatePassword();
 
-    // Makes the database when there is none.
+    // Makes the database when there is none. The password of the router is taken from the secret slot
+    // of this image.
     static Result run();
     static Result run(const Keystore& keystore);
+
+    // The same with the password of the router given by the caller (the tests, which never use the
+    // real one). An empty password leaves the router without it.
+    static Result run(const Keystore& keystore, const SecureString& router_password);
 
     // A database of an earlier first start that stopped before it was finished is not a database
     // the user can open. Tells whether the file at |file_path| is such one.
