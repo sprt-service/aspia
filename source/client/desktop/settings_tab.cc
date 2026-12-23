@@ -170,7 +170,9 @@ SettingsTab::SettingsTab(QWidget* parent)
     ui->combo_router_session_type->addItem(tr("Administrator"), proto::router::SESSION_TYPE_ADMIN);
     ui->combo_router_session_type->addItem(tr("Manager"), proto::router::SESSION_TYPE_MANAGER);
     ui->combo_router_session_type->addItem(tr("Operator"), proto::router::SESSION_TYPE_OPERATOR);
-    ui->edit_router_password->setShowPasswordButtonVisible(true);
+    // The password of the router is never shown: no eye button, the field stays in the password
+    // echo mode, so Qt also refuses to copy, cut or drag the text out of it. Typing a new one works.
+    ui->edit_router_password->setShowPasswordButtonVisible(false);
 
     loadRouter();
 
