@@ -226,6 +226,132 @@ jobs:
           Get-ChildItem "$env:GITHUB_WORKSPACE/builds/ci/${{ matrix.build_type }}/*-${{ matrix.arch }}.msi" | Copy-Item -Destination $out
           Get-ChildItem $out | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object "$out/SHA256SUMS.txt"
 
+      # Step 13b
+      - name: Set up Python
+        if: ${{ !cancelled() && steps.exe.outcome == 'success' }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # Step 13c
+      # There is no real password in CI and none is asked for. The exe leaves the build with an empty
+      # secret slot (source/client/storage/SECRET_SLOT.md). This step proves with a made-up value that
+      # the slot is in the file exactly once, that it can be filled and read back, that the program
+      # tells its state, and that the MSI holds the same exe and can be rebuilt from a filled one.
+      # Everything it writes stays in the temporary directory and is never uploaded.
+      - name: Check the secret slot
+        id: slot
+        if: ${{ !cancelled() && steps.exe.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Check-Exit([string]$what) {
+            if ($LASTEXITCODE -ne 0) { throw "$what failed with the exit code $LASTEXITCODE" }
+          }
+
+          function Get-SlotExitCode([string]$path) {
+            $p = Start-Process -FilePath $path -ArgumentList '--check-secret-slot' -PassThru
+            $null = $p.Handle   # keeps the handle, so that the exit code can be read after the exit
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$path did not finish the slot check" }
+            return $p.ExitCode
+          }
+
+          function Expand-Msi([string]$msi, [string]$target) {
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+            $p = Start-Process msiexec -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$target`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec /a failed with the exit code $($p.ExitCode)" }
+            $inner = @(Get-ChildItem $target -Recurse -Filter aspia_client.exe)
+            if ($inner.Count -ne 1) { throw "aspia_client.exe found $($inner.Count) times in the MSI" }
+            return $inner[0].FullName
+          }
+
+          $arch = '${{ matrix.arch }}'
+          $type = '${{ matrix.build_type }}'
+          $exe = "$env:GITHUB_WORKSPACE/builds/ci/exe-$type/aspia_client-$arch.exe"
+          $tool = "$env:GITHUB_WORKSPACE/tools/aspia_secret_slot.py"
+          $work = Join-Path $env:RUNNER_TEMP 'slot-check'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $dummy = 'TEST-ONLY-not-a-real-password-0123'
+
+          echo "::group::Tests of the tool"
+          python -I "$env:GITHUB_WORKSPACE/tools/test_aspia_secret_slot.py"
+          Check-Exit 'the tests of the tool'
+          echo "::endgroup::"
+
+          # 1. The image as built: the slot is there exactly once and it is empty.
+          python -I $tool scan $exe --expect unpatched
+          Check-Exit 'scan of the built exe'
+          $code = Get-SlotExitCode $exe
+          if ($code -ne 10) { throw "the built exe says $code about its slot, 10 (empty) was expected" }
+
+          # 2. A made-up value goes into a copy; the copy reads back, the original is not touched.
+          $before = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $patched = Join-Path $work "aspia_client-$arch.patched.exe"
+          $dummy | python -I $tool patch $exe $patched --password-stdin
+          Check-Exit 'patch of the exe with the made-up value'
+          python -I $tool scan $patched --expect valid
+          Check-Exit 'scan of the patched exe'
+          $dummy | python -I $tool verify $patched --password-stdin
+          Check-Exit 'verify of the patched exe'
+          $code = Get-SlotExitCode $patched
+          if ($code -ne 0) { throw "the patched exe says $code about its slot, 0 (filled) was expected" }
+          $code = Get-SlotExitCode $exe
+          if ($code -ne 10) { throw "the original exe changed: it says $code about its slot" }
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $before) { throw 'the original exe changed' }
+
+          # 3. A damaged slot is told as damaged (a byte of the made-up password flipped).
+          $bytes = [System.IO.File]::ReadAllBytes($patched)
+          $text = [System.Text.Encoding]::Latin1.GetString($bytes)
+          $at = $text.IndexOf('ASPIA_SECRET' + '_SLOT_')
+          if ($at -lt 0) { throw 'the slot is not found in the patched exe' }
+          $bytes[$at + 24] = $bytes[$at + 24] -bxor 1
+          $damaged = Join-Path $work "aspia_client-$arch.damaged.exe"
+          [System.IO.File]::WriteAllBytes($damaged, $bytes)
+          $code = Get-SlotExitCode $damaged
+          if ($code -ne 11) { throw "the damaged exe says $code about its slot, 11 was expected" }
+
+          # 4. The MSI: the same exe, and a way to make one with a filled slot. The x86 client has no MSI.
+          if ($arch -ne 'x86') {
+            $msi = @(Get-ChildItem "$env:GITHUB_WORKSPACE/builds/ci/exe-$type" -Filter "aspia-client-*-$arch.msi")
+            if ($msi.Count -ne 1) { throw "the client MSI found $($msi.Count) times" }
+
+            $inner = Expand-Msi $msi[0].FullName (Join-Path $work 'msi-as-built')
+            $innerHash = (Get-FileHash $inner -Algorithm SHA256).Hash
+            echo "MSI $($msi[0].Name): the exe inside has the SHA256 $innerHash, the collected exe has $before"
+            if ($innerHash -ne $before) { throw 'the exe inside the MSI is not the collected exe' }
+            python -I $tool scan $inner --expect unpatched
+            Check-Exit 'scan of the exe inside the MSI'
+
+            if ($type -eq 'release') {
+              $text = Get-Content CMakeLists.txt -Raw
+              $version = ('MAJOR', 'MINOR', 'PATCH' | ForEach-Object {
+                [regex]::Match($text, "set\(ASPIA_VERSION_$_\s+(\d+)\)").Groups[1].Value }) -join '.'
+
+              $bin = Join-Path $work 'msi-bin'
+              New-Item -ItemType Directory -Force -Path $bin | Out-Null
+              Copy-Item $patched (Join-Path $bin 'aspia_client.exe')
+
+              $env:ASPIA_ONLY_CLIENT = '1'
+              cmd /c "installer\windows\build.cmd $version $arch $env:GITHUB_WORKSPACE $bin"
+              Remove-Item Env:ASPIA_ONLY_CLIENT
+
+              $rebuilt = Join-Path $bin "aspia-client-$version-$arch.msi"
+              if (-not (Test-Path $rebuilt)) { throw "the MSI is not rebuilt: $rebuilt" }
+
+              $inner = Expand-Msi $rebuilt (Join-Path $work 'msi-rebuilt')
+              $same = (Get-FileHash $inner -Algorithm SHA256).Hash -eq (Get-FileHash $patched -Algorithm SHA256).Hash
+              echo "MSI rebuilt from the patched exe: the exe inside is the patched one: $same"
+              if (-not $same) { throw 'the exe inside the rebuilt MSI is not the patched exe' }
+              $dummy | python -I $tool verify $inner --password-stdin
+              Check-Exit 'verify of the exe inside the rebuilt MSI'
+            }
+          }
+
+          Remove-Item -Recurse -Force $work
+          echo "Slot check passed for $arch $type"
+
+      # Step 13d
       - name: Upload client exe
         if: ${{ !cancelled() && steps.exe.outcome == 'success' }}
         uses: actions/upload-artifact@v7

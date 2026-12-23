@@ -52,13 +52,23 @@ set ALL_LCIDS=1033,1026,1029,1030,1031,1032,1034,1036,1037,1038,1040,1041,1042,1
 set WISUBSTG="%ProgramFiles(x86)%\Windows Kits\10\bin\%SDK_VERSION%\x86\wisubstg.vbs"
 set WILANGID="%ProgramFiles(x86)%\Windows Kits\10\bin\%SDK_VERSION%\x86\wilangid.vbs"
 
+rem ASPIA_ONLY_CLIENT=1 builds the MSI of the client alone, from a directory that holds only
+rem aspia_client.exe. It is how an MSI is made from an exe whose secret slot was filled
+rem (source/client/storage/SECRET_SLOT.md).
+if "%ASPIA_ONLY_CLIENT%" == "1" ( goto :CLIENT_ONLY )
+
 rem Build multilingual MSI for Host, and Client.
 call :BUILD_MULTILINGUAL_MSI host
 
 rem Only the host is supported on 32-bit Windows.
 if "%ASPIA_ARCH%" == "x86" ( goto :DONE )
 
+:CLIENT_ONLY
+if "%ASPIA_ARCH%" == "x86" ( echo "The client MSI is not built for x86." & goto :DONE )
+
 call :BUILD_MULTILINGUAL_MSI client
+
+if "%ASPIA_ONLY_CLIENT%" == "1" ( goto :DONE )
 
 echo "##################################################"
 echo "Creating MSI packages for Aspia Router"
