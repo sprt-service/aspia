@@ -49,6 +49,10 @@ collect_sources(SOURCE_CLIENT_STORAGE
     router_host_store.h
     router_store.cc
     router_store.h
+    secret_slot.cc
+    secret_slot.h
+    secret_slot_format.cc
+    secret_slot_format.h
     settings_store.cc
     settings_store.h
     sync_store.cc

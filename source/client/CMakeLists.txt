@@ -103,6 +103,7 @@ list(APPEND SOURCE_CLIENT_TESTS
     storage/profile_store_unittest.cc
     storage/router_host_store_unittest.cc
     storage/router_store_unittest.cc
+    storage/secret_slot_unittest.cc
     storage/settings_store_unittest.cc
     storage/sync_store_unittest.cc
     storage/user_settings_unittest.cc

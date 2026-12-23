@@ -57,6 +57,7 @@
 #include "client/storage/database_migration.h"
 #include "client/storage/first_run.h"
 #include "client/storage/master_password.h"
+#include "client/storage/secret_slot.h"
 #include "client/storage/settings_store.h"
 #include "client/storage/system_settings.h"
 #include "client/storage/user_settings.h"
@@ -371,6 +372,13 @@ int main(int argc, char* argv[])
 #endif // defined(Q_OS_MACOS)
 
 #if !defined(Q_OS_ANDROID)
+    // Tells the state of the secret slot of this image by the exit code only: 0 - a password is
+    // there, 10 - the slot is empty (as built), 11 - the slot is damaged. Nothing is printed and the
+    // password is not read. Done before any application object is made, so it needs no screen, no
+    // database and no network.
+    if (argc == 2 && qstrcmp(argv[1], "--check-secret-slot") == 0)
+        return secret_slot::checkExitCode();
+
     if (argc == 2 && qstrcmp(argv[1], "--mcp") == 0)
     {
         QCoreApplication application(argc, argv);
