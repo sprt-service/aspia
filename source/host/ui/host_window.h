@@ -112,6 +112,7 @@ private:
     QMenu tray_menu_;
     QPointer<NotifierWindow> notifier_;
     qsizetype client_count_ = 0;
+    bool exit_pending_ = false;
     ScopedQPointer<ChatWidget> chat_widget_;
 
 #if defined(Q_OS_MACOS)

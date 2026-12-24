@@ -461,6 +461,9 @@ void HostWindow::onStatusChanged(UserIpcWorker::Status status)
             if (notifier_)
                 notifier_->closeNotifier();
 
+            // The service is gone, so nobody will report an empty client list.
+            exit_pending_ = false;
+
             if (clipboard_)
                 clipboard_->clearClipboard();
             clipboard_.reset();
@@ -495,7 +498,8 @@ void HostWindow::onClientListChanged(const UserIpcWorker::ClientList& clients)
     // Consequence accepted knowingly: the notifier was the only place to kill a session, lock the
     // remote mouse/keyboard or pause a session from the host side, so those controls are gone.
     // notifier_ stays null, so every other notifier_ use (closeEvent, service disconnect, exit,
-    // retranslateUi) is a guarded no-op, and onExit() goes straight to realClose().
+    // retranslateUi) is a guarded no-op, and onExit() sends stop_client 0
+    // itself and quits once the client list is empty.
     // client_count_, the clipboard and the portable-mode raise below are unchanged.
 
     bool portable = false;
@@ -512,6 +516,14 @@ void HostWindow::onClientListChanged(const UserIpcWorker::ClientList& clients)
     }
 
     client_count_ = clients.size();
+
+    if (exit_pending_ && clients.isEmpty())
+    {
+        LOG(INFO) << "All clients are disconnected. Application will be terminated";
+        exit_pending_ = false;
+        realClose();
+        return;
+    }
 
     bool has_desktop = false;
     for (const auto& client : std::as_const(clients))
@@ -924,16 +936,31 @@ void HostWindow::onExit()
                "application?")) == MsgBox::Yes)
     {
         LOG(INFO) << "[ACTION] User confirmed exit";
-        if (!notifier_)
-        {
-            LOG(INFO) << "No notifier";
-            realClose();
-        }
-        else
+        if (notifier_)
         {
             LOG(INFO) << "Has notifier. Application will be terminated after disconnecting all clients";
             connect(notifier_, &NotifierWindow::sig_finished, this, &HostWindow::realClose);
             notifier_->onStop();
+        }
+        else if (client_count_ > 0 && ipc_worker_)
+        {
+            // Without NotifierWindow the host itself asks the service to stop all clients (the same
+            // stop_client 0 as the old notifier Stop) and quits when the client list becomes empty
+            // (see onClientListChanged).
+            if (exit_pending_)
+            {
+                LOG(INFO) << "Exit is already waiting for the clients to disconnect";
+                return;
+            }
+
+            LOG(INFO) << "Application will be terminated after disconnecting all clients";
+            exit_pending_ = true;
+            onKillSession(0);
+        }
+        else
+        {
+            LOG(INFO) << "No notifier and no clients";
+            realClose();
         }
     }
     else
