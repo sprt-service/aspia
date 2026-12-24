@@ -44,8 +44,24 @@ enum class Source
     DIALOG    // Something is missing: the user has to be asked.
 };
 
+// What the address book holds for a host. A missing record is not the same as one that could not
+// be read: only NONE lets the default in, UNREADABLE sends the user to the dialog.
+enum class StoredState
+{
+    NONE,       // No such host or no record of it: the default may be used.
+    FOUND,      // The record was read. The user name and the password may be empty.
+    UNREADABLE  // The host or its credentials did not read: nothing is known, the dialog asks.
+};
+
+struct StoredCredentials
+{
+    StoredState state = StoredState::NONE;
+    QString username;
+    SecureString password;
+};
+
 // The credentials saved for the host in the address book, when the host is in it.
-std::optional<std::pair<QString, SecureString>> stored(const HostConfig& host, Database& db = Database::instance());
+StoredCredentials stored(const HostConfig& host, Database& db = Database::instance());
 
 // A host that gets the default: a usual one, by an address or a permanent ID. A portable (quick
 // support) host and a temporary ID keep the one-time password and the usual dialog.
@@ -54,9 +70,10 @@ bool isDefaultAllowed(const HostConfig& host);
 // Fills the user name and the password of |host| from |stored| (unless the command line gave them)
 // and, only when the host has nothing at all, from the default with |embedded_password|. A user
 // name or a password that is set alone is never completed by the default: the dialog gets it.
+// A record that did not read gives the dialog too, and the default is not put in its place.
 // Nothing is saved and the password is never logged.
 Source resolve(HostConfig* host,
-               const std::optional<std::pair<QString, SecureString>>& stored,
+               const StoredCredentials& stored,
                const SecureString& embedded_password);
 
 // The same with the credentials read from |db|.

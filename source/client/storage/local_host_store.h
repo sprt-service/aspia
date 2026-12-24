@@ -52,6 +52,11 @@ public:
     bool setConnectTime(qint64 entry_id, qint64 connect_time);
     bool setOsCredentialId(qint64 entry_id, qint64 credential_id);
     Database::FindResult find(qint64 entry_id, LocalHostConfig* host) const;
+    // NOT_FOUND when there is no such host; UNREADABLE or FAILED when the host or its credentials
+    // could not be read. Only FOUND fills |credentials|: a record that did not read is not empty.
+    Database::FindResult readCredentials(qint64 entry_id,
+                                         std::pair<QString, SecureString>* credentials) const;
+    // The same as readCredentials(): nullopt for anything but FOUND.
     std::optional<std::pair<QString, SecureString>> credentials(qint64 entry_id) const;
     Database::ReadResult search(const QString& query, QList<LocalHostConfig>* hosts) const;
     Database::ReadResult unsynced(QList<Unsynced>* hosts) const;

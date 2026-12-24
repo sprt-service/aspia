@@ -446,24 +446,45 @@ Database::FindResult LocalHostStore::find(qint64 entry_id, LocalHostConfig* host
 }
 
 //--------------------------------------------------------------------------------------------------
-std::optional<std::pair<QString, SecureString>> LocalHostStore::credentials(qint64 entry_id) const
+Database::FindResult LocalHostStore::readCredentials(qint64 entry_id,
+                                                     std::pair<QString, SecureString>* credentials) const
 {
+    CHECK(credentials);
+
     LocalHostConfig host;
-    if (find(entry_id, &host) != Database::FindResult::FOUND)
-        return std::nullopt;
+    const Database::FindResult found_host = find(entry_id, &host);
+    if (found_host != Database::FindResult::FOUND)
+        return found_host;
 
     if (host.credentialId() <= 0)
-        return std::make_pair(host.username(), host.password());
+    {
+        *credentials = std::make_pair(host.username(), host.password());
+        return Database::FindResult::FOUND;
+    }
 
     CredentialConfig credential;
     const Database::FindResult found = CredentialStore(database_).find(host.credentialId(), &credential);
     if (found == Database::FindResult::NOT_FOUND)
-        return std::make_pair(host.username(), host.password());
+    {
+        *credentials = std::make_pair(host.username(), host.password());
+        return Database::FindResult::FOUND;
+    }
 
     if (found != Database::FindResult::FOUND)
+        return found;
+
+    *credentials = std::make_pair(credential.username(), credential.password());
+    return Database::FindResult::FOUND;
+}
+
+//--------------------------------------------------------------------------------------------------
+std::optional<std::pair<QString, SecureString>> LocalHostStore::credentials(qint64 entry_id) const
+{
+    std::pair<QString, SecureString> pair;
+    if (readCredentials(entry_id, &pair) != Database::FindResult::FOUND)
         return std::nullopt;
 
-    return std::make_pair(credential.username(), credential.password());
+    return pair;
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -29,7 +29,9 @@
 namespace {
 
 using host_credentials::Source;
-using Stored = std::optional<std::pair<QString, SecureString>>;
+using host_credentials::StoredCredentials;
+using host_credentials::StoredState;
+using Stored = StoredCredentials;
 
 // Not a password of anything: the tests never use the real one, and the password never gets into
 // a message of a test (the checks compare the values and print nothing of them).
@@ -87,7 +89,19 @@ HostConfig idHost(HostId host_id = 100500)
 //--------------------------------------------------------------------------------------------------
 Stored savedPair(const QString& user, const char* password)
 {
-    return std::make_pair(user, SecureString(QString::fromLatin1(password)));
+    Stored stored;
+    stored.state = StoredState::FOUND;
+    stored.username = user;
+    stored.password = SecureString(QString::fromLatin1(password));
+    return stored;
+}
+
+// The record of the host is there but it does not read.
+Stored unreadableRecord()
+{
+    Stored stored;
+    stored.state = StoredState::UNREADABLE;
+    return stored;
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -104,7 +118,7 @@ TEST(HostCredentialsTest, HostWithNothingGetsTheDefaultByAddress)
     HostConfig host = addressHost();
     const SecureString password = slotPassword(kDummy);
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::DEFAULT);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), password), Source::DEFAULT);
     EXPECT_EQ(host.username(), defaultUser());
     EXPECT_EQ(host.username(), QString("sprt"));
     EXPECT_TRUE(host.password() == password);
@@ -118,7 +132,7 @@ TEST(HostCredentialsTest, HostWithNothingGetsTheDefaultByPermanentId)
     ASSERT_TRUE(host.hasPermanentId());
     const SecureString password = slotPassword(kDummy);
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::DEFAULT);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), password), Source::DEFAULT);
     EXPECT_EQ(host.username(), QString("sprt"));
     EXPECT_TRUE(host.password() == password);
 }
@@ -196,7 +210,7 @@ TEST(HostCredentialsTest, CommandLineUserNameAloneIsNotCompletedBySavedOrDefault
     EXPECT_EQ(host.username(), QString("cli-user"));
     EXPECT_TRUE(host.password().isEmpty());
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, slotPassword(kDummy)), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), slotPassword(kDummy)), Source::DIALOG);
     EXPECT_EQ(host.username(), QString("cli-user"));
     EXPECT_TRUE(host.password().isEmpty());
 }
@@ -208,7 +222,7 @@ TEST(HostCredentialsTest, CommandLinePasswordAloneIsNotGivenTheDefaultUser)
     host.setPassword(SecureString(QString::fromLatin1(kOther)));
     host.setExplicitCredentials(true);
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, slotPassword(kDummy)), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), slotPassword(kDummy)), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password() == SecureString(QString::fromLatin1(kOther)));
 }
@@ -218,7 +232,7 @@ TEST(HostCredentialsTest, EmptySlotLeavesTheDialog)
 {
     HostConfig host = addressHost();
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, emptySlotPassword()), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), emptySlotPassword()), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }
@@ -230,7 +244,7 @@ TEST(HostCredentialsTest, DamagedSlotLeavesTheDialog)
     const SecureString password = damagedSlotPassword();
     EXPECT_TRUE(password.isEmpty());
 
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), password), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }
@@ -242,7 +256,7 @@ TEST(HostCredentialsTest, PortableHostKeepsTheDialog)
     host.setPortable(true);
 
     EXPECT_FALSE(host_credentials::isDefaultAllowed(host));
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, slotPassword(kDummy)), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), slotPassword(kDummy)), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }
@@ -254,7 +268,7 @@ TEST(HostCredentialsTest, TemporaryIdKeepsTheDialog)
     ASSERT_FALSE(host.hasPermanentId());
 
     EXPECT_FALSE(host_credentials::isDefaultAllowed(host));
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, slotPassword(kDummy)), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), slotPassword(kDummy)), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }
@@ -265,7 +279,7 @@ TEST(HostCredentialsTest, HostWithoutAddressKeepsTheDialog)
     HostConfig host;
 
     EXPECT_FALSE(host_credentials::isDefaultAllowed(host));
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, slotPassword(kDummy)), Source::DIALOG);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), slotPassword(kDummy)), Source::DIALOG);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -276,12 +290,66 @@ TEST(HostCredentialsTest, SecondResolveOfAFilledHostKeepsTheValues)
     HostConfig host = addressHost();
     const SecureString password = slotPassword(kDummy);
 
-    ASSERT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::DEFAULT);
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::STORED);
+    ASSERT_EQ(host_credentials::resolve(&host, Stored(), password), Source::DEFAULT);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), password), Source::STORED);
     EXPECT_EQ(host.username(), QString("sprt"));
 
     // The user typed another password after the refusal: the default does not come back over it.
     host.setPassword(SecureString(QString::fromLatin1(kOther)));
-    EXPECT_EQ(host_credentials::resolve(&host, std::nullopt, password), Source::STORED);
+    EXPECT_EQ(host_credentials::resolve(&host, Stored(), password), Source::STORED);
     EXPECT_TRUE(host.password() == SecureString(QString::fromLatin1(kOther)));
+}
+
+//--------------------------------------------------------------------------------------------------
+// A record that could not be read is not an empty one: the default is not put over it, the user
+// is asked. This is the case that used to fall back to the default of the company.
+TEST(HostCredentialsTest, UnreadableRecordOfAnAddressHostLeavesTheDialogWithoutTheDefault)
+{
+    HostConfig host = addressHost();
+    host.setEntryId(7);
+
+    EXPECT_EQ(host_credentials::resolve(&host, unreadableRecord(), slotPassword(kDummy)),
+              Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+TEST(HostCredentialsTest, UnreadableRecordOfAPermanentIdLeavesTheDialogWithoutTheDefault)
+{
+    HostConfig host = idHost();
+    ASSERT_TRUE(host.hasPermanentId());
+
+    EXPECT_EQ(host_credentials::resolve(&host, unreadableRecord(), slotPassword(kDummy)),
+              Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The command line is the user's own choice: an unreadable record does not take it away.
+TEST(HostCredentialsTest, UnreadableRecordKeepsTheCommandLineCredentials)
+{
+    HostConfig host = addressHost();
+    host.setUsername("cli-user");
+    host.setPassword(SecureString(QString::fromLatin1(kOther)));
+    host.setExplicitCredentials(true);
+
+    EXPECT_EQ(host_credentials::resolve(&host, unreadableRecord(), slotPassword(kDummy)),
+              Source::EXPLICIT);
+    EXPECT_EQ(host.username(), QString("cli-user"));
+    EXPECT_TRUE(host.password() == SecureString(QString::fromLatin1(kOther)));
+}
+
+//--------------------------------------------------------------------------------------------------
+// No record at all is still no credentials: the default may be used, as before.
+TEST(HostCredentialsTest, MissingRecordStillGetsTheDefault)
+{
+    HostConfig host = addressHost();
+    host.setEntryId(7);
+
+    const Stored none;
+    ASSERT_EQ(none.state, StoredState::NONE);
+    EXPECT_EQ(host_credentials::resolve(&host, none, slotPassword(kDummy)), Source::DEFAULT);
+    EXPECT_EQ(host.username(), QString("sprt"));
 }

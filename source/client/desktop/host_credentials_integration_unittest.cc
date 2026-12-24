@@ -78,10 +78,10 @@ TEST_F(HostCredentialsPathTest, LocalHostWithoutCredentialsGetsTheDefaultWithout
     EXPECT_TRUE(host.password() == password);
 
     // Nothing is saved to the address book by the default.
-    const std::optional<std::pair<QString, SecureString>> after = host_credentials::stored(host, db_);
-    ASSERT_TRUE(after.has_value());
-    EXPECT_TRUE(after->first.isEmpty());
-    EXPECT_TRUE(after->second.isEmpty());
+    const host_credentials::StoredCredentials after = host_credentials::stored(host, db_);
+    EXPECT_EQ(after.state, host_credentials::StoredState::FOUND);
+    EXPECT_TRUE(after.username.isEmpty());
+    EXPECT_TRUE(after.password.isEmpty());
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -179,6 +179,41 @@ TEST_F(HostCredentialsPathTest, UnpatchedImageKeepsTheDialog)
 
     HostConfig host = localHost("192.168.0.10");
     EXPECT_EQ(apply(&host, secret_slot::embeddedPassword()), Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+// A host whose record does not read is not a host without credentials: the default of the company
+// is not put over it, the user is asked (the record is spoiled by the same way the stores tests do).
+TEST_F(HostCredentialsPathTest, LocalHostWithUnreadableRecordGoesToTheDialogWithoutTheDefault)
+{
+    HostConfig host = localHost("192.168.0.10");
+    ASSERT_GT(host.entryId(), 0);
+    ASSERT_TRUE(corruptRecordData("local_hosts", host.entryId()));
+
+    EXPECT_EQ(apply(&host, slotPassword()), Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, LocalHostWithUnreadableCredentialRecordGoesToTheDialog)
+{
+    const qint64 credential_id = addCredential("operator", "operator", "TEST-ONLY-saved-value");
+    HostConfig host = localHost("192.168.0.10", credential_id);
+    ASSERT_TRUE(corruptRecordData("credentials", credential_id));
+
+    EXPECT_EQ(apply(&host, slotPassword()), Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, RouterHostWithUnreadableRecordGoesToTheDialogWithoutTheDefault)
+{
+    addRouterHost(100500, "", "");
+    ASSERT_TRUE(corruptRouterHostData(100500));
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+
+    EXPECT_EQ(apply(&host, slotPassword()), Source::DIALOG);
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }

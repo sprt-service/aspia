@@ -42,6 +42,11 @@ public:
     bool modify(const RouterHostConfig& host);
     bool remove(HostId host_id);
     Database::FindResult find(HostId host_id, RouterHostConfig* host) const;
+    // NOT_FOUND when there is no such host; UNREADABLE or FAILED when the host or its credentials
+    // could not be read. Only FOUND fills |credentials|: a record that did not read is not empty.
+    Database::FindResult readCredentials(HostId host_id,
+                                         std::pair<QString, SecureString>* credentials) const;
+    // The same as readCredentials(): nullopt for anything but FOUND.
     std::optional<std::pair<QString, SecureString>> credentials(HostId host_id) const;
     bool outdated(QList<HostId>* hosts) const;
     bool updateCheckTime(HostId host_id);

@@ -28,14 +28,37 @@ namespace host_credentials {
 const char16_t kDefaultUserName[] = u"sprt";
 
 //--------------------------------------------------------------------------------------------------
-std::optional<std::pair<QString, SecureString>> stored(const HostConfig& host, Database& db)
+StoredCredentials stored(const HostConfig& host, Database& db)
 {
+    StoredCredentials result;
     if (!host.hasPermanentId())
-        return std::nullopt;
+        return result;
 
-    return host.entryId() > 0 ?
-        LocalHostStore(db).credentials(host.entryId()) :
-        RouterHostStore(db).credentials(stringToHostId(host.address()));
+    std::pair<QString, SecureString> credentials;
+    const Database::FindResult found = host.entryId() > 0 ?
+        LocalHostStore(db).readCredentials(host.entryId(), &credentials) :
+        RouterHostStore(db).readCredentials(stringToHostId(host.address()), &credentials);
+
+    switch (found)
+    {
+        case Database::FindResult::FOUND:
+            result.state = StoredState::FOUND;
+            result.username = credentials.first;
+            result.password = credentials.second;
+            break;
+
+        case Database::FindResult::NOT_FOUND:
+            result.state = StoredState::NONE;
+            break;
+
+        default:
+            // UNREADABLE or FAILED: the record exists or may exist, so it is not treated as empty.
+            LOG(ERROR) << "Unable to read the stored credentials of host" << host.address();
+            result.state = StoredState::UNREADABLE;
+            break;
+    }
+
+    return result;
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -49,17 +72,27 @@ bool isDefaultAllowed(const HostConfig& host)
 
 //--------------------------------------------------------------------------------------------------
 Source resolve(HostConfig* host,
-               const std::optional<std::pair<QString, SecureString>>& stored,
+               const StoredCredentials& stored,
                const SecureString& embedded_password)
 {
     CHECK(host);
 
     // The credentials of the command line win over the saved ones.
-    if (!host->hasExplicitCredentials() && stored.has_value())
+    if (!host->hasExplicitCredentials())
     {
-        LOG(INFO) << "Using stored credentials of host" << host->address();
-        host->setUsername(stored->first);
-        host->setPassword(stored->second);
+        // The default is not put over a record that did not read: the user is asked instead.
+        if (stored.state == StoredState::UNREADABLE)
+        {
+            LOG(ERROR) << "Stored credentials of host" << host->address() << "are unreadable";
+            return Source::DIALOG;
+        }
+
+        if (stored.state == StoredState::FOUND)
+        {
+            LOG(INFO) << "Using stored credentials of host" << host->address();
+            host->setUsername(stored.username);
+            host->setPassword(stored.password);
+        }
     }
 
     const bool has_username = !host->username().isEmpty();
@@ -86,7 +119,7 @@ Source apply(HostConfig* host, const SecureString& embedded_password, Database& 
 {
     CHECK(host);
 
-    std::optional<std::pair<QString, SecureString>> saved;
+    StoredCredentials saved;
     if (!host->hasExplicitCredentials())
         saved = stored(*host, db);
 

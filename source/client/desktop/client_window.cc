@@ -635,9 +635,10 @@ void ClientWindow::askCredentialsAgain()
     // Stored credentials are changed in the host editor, not here.
     // The credentials of the command line are not the saved ones: when they are wrong, the user is asked.
     // The default of the company is not tried again here: a host that refused it gets the dialog.
-    const std::optional<std::pair<QString, SecureString>> stored =
-        host.hasExplicitCredentials() ? std::nullopt : host_credentials::stored(host);
-    if (stored.has_value() && !stored->first.isEmpty())
+    // A saved record that cannot be read is not a saved user name: the dialog asks in that case too.
+    const host_credentials::StoredCredentials stored =
+        host.hasExplicitCredentials() ? host_credentials::StoredCredentials() : host_credentials::stored(host);
+    if (stored.state == host_credentials::StoredState::FOUND && !stored.username.isEmpty())
         return;
 
     if (host.username().startsWith(u'#'))
