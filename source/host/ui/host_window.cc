@@ -491,29 +491,12 @@ void HostWindow::onStatusChanged(UserIpcWorker::Status status)
 //--------------------------------------------------------------------------------------------------
 void HostWindow::onClientListChanged(const UserIpcWorker::ClientList& clients)
 {
-    if (!notifier_)
-    {
-        LOG(INFO) << "Create NotifierWindow";
-        notifier_ = new NotifierWindow();
-
-        connect(notifier_, &NotifierWindow::sig_killSession, this, &HostWindow::onKillSession);
-        connect(notifier_, &NotifierWindow::sig_lockMouse,
-                ipc_worker_, &UserIpcWorker::onMouseLock, Qt::QueuedConnection);
-        connect(notifier_, &NotifierWindow::sig_lockKeyboard,
-                ipc_worker_, &UserIpcWorker::onKeyboardLock, Qt::QueuedConnection);
-        connect(notifier_, &NotifierWindow::sig_pause,
-                ipc_worker_, &UserIpcWorker::onPause, Qt::QueuedConnection);
-
-        notifier_->setAttribute(Qt::WA_DeleteOnClose);
-        notifier_->show();
-        notifier_->raise();
-    }
-    else
-    {
-        LOG(INFO) << "NotifierWindow already exists";
-    }
-
-    notifier_->onClientListChanged(clients);
+    // Owner decision (Aleksandr Feoktistov): the host no longer creates or shows NotifierWindow.
+    // Consequence accepted knowingly: the notifier was the only place to kill a session, lock the
+    // remote mouse/keyboard or pause a session from the host side, so those controls are gone.
+    // notifier_ stays null, so every other notifier_ use (closeEvent, service disconnect, exit,
+    // retranslateUi) is a guarded no-op, and onExit() goes straight to realClose().
+    // client_count_, the clipboard and the portable-mode raise below are unchanged.
 
     bool portable = false;
 #if defined(Q_OS_WINDOWS)
