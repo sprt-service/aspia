@@ -59,7 +59,9 @@ RouterHostDialog::RouterHostDialog(const RouterHost& host, QWidget* parent)
     ui->edit_comment->setMaxLength(static_cast<int>(proto::router::kMaxCommentLength));
     ui->edit_comment->setPlainText(host_.comment);
 
-    ui->edit_password->setShowPasswordButtonVisible(true);
+    // The password of the host is never shown: no eye button, the field stays in the password echo
+    // mode, so Qt also refuses to copy, cut or drag the text out of it. Typing a new one works.
+    ui->edit_password->setShowPasswordButtonVisible(false);
 
     RouterSession* session = RouterController::session();
     if (session && session->config().sessionType() == proto::router::SESSION_TYPE_OPERATOR)
