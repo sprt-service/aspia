@@ -217,3 +217,95 @@ TEST_F(HostCredentialsPathTest, RouterHostWithUnreadableRecordGoesToTheDialogWit
     EXPECT_TRUE(host.username().isEmpty());
     EXPECT_TRUE(host.password().isEmpty());
 }
+
+// A search that never ran is not a search that found nothing: a closed base is FAILED, and the
+// default of the company is not put over it either.
+TEST_F(HostCredentialsPathTest, RouterHostOfAClosedBaseGoesToTheDialogWithoutTheDefault)
+{
+    Database closed;
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+
+    EXPECT_EQ(host_credentials::stored(host, closed).state, host_credentials::StoredState::UNREADABLE);
+    EXPECT_EQ(host_credentials::apply(&host, slotPassword(), closed), Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, LocalHostOfAClosedBaseGoesToTheDialogWithoutTheDefault)
+{
+    HostConfig host = localHost("192.168.0.10");
+    ASSERT_GT(host.entryId(), 0);
+
+    Database closed;
+    EXPECT_EQ(host_credentials::stored(host, closed).state, host_credentials::StoredState::UNREADABLE);
+    EXPECT_EQ(host_credentials::apply(&host, slotPassword(), closed), Source::DIALOG);
+    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The host refused the credentials: the decision of askCredentialsAgain.
+TEST_F(HostCredentialsPathTest, RefusalOfAHostWithSavedUserNameDoesNotAskAgain)
+{
+    addRouterHost(100500, "operator", "TEST-ONLY-saved-value");
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setUsername("operator");
+    host.setPassword(SecureString(QString("TEST-ONLY-saved-value")));
+
+    EXPECT_FALSE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_EQ(host.username(), QString("operator"));
+}
+
+TEST_F(HostCredentialsPathTest, RefusalOfTheDefaultAsksWithoutTheDefaultAndWithoutTheRefusedPassword)
+{
+    // No record: the connection went with the default and the host refused it.
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    ASSERT_EQ(apply(&host, slotPassword()), Source::DEFAULT);
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, RefusalWithAnUnreadableRecordAsks)
+{
+    addRouterHost(100500, "operator", "TEST-ONLY-saved-value");
+    ASSERT_TRUE(corruptRouterHostData(100500));
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setUsername("operator");
+    host.setPassword(SecureString(QString("TEST-ONLY-saved-value")));
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, RefusalWithAClosedBaseAsks)
+{
+    Database closed;
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setPassword(SecureString(QString("TEST-ONLY-refused-value")));
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, closed));
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, RefusalOfTheCommandLineAsksEvenWithASavedRecord)
+{
+    addRouterHost(100500, "operator", "TEST-ONLY-saved-value");
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setUsername("cli-user");
+    host.setPassword(SecureString(QString("TEST-ONLY-cli-value")));
+    host.setExplicitCredentials(true);
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_EQ(host.username(), QString("cli-user"));
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+TEST_F(HostCredentialsPathTest, RefusalOfAConnectionByIdDropsTheIdUserName)
+{
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setUsername("#100500");
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_TRUE(host.username().isEmpty());
+}

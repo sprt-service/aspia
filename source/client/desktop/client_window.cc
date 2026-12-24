@@ -632,18 +632,10 @@ void ClientWindow::askCredentialsAgain()
 {
     HostConfig host = session_state_->host();
 
-    // Stored credentials are changed in the host editor, not here.
-    // The credentials of the command line are not the saved ones: when they are wrong, the user is asked.
-    // The default of the company is not tried again here: a host that refused it gets the dialog.
-    // A saved record that cannot be read is not a saved user name: the dialog asks in that case too.
-    const host_credentials::StoredCredentials stored =
-        host.hasExplicitCredentials() ? host_credentials::StoredCredentials() : host_credentials::stored(host);
-    if (stored.state == host_credentials::StoredState::FOUND && !stored.username.isEmpty())
+    // Stored credentials are changed in the host editor, not here. The default of the company is
+    // not tried again: a host that refused it gets the dialog (see host_credentials).
+    if (!host_credentials::prepareAskAgain(&host))
         return;
-
-    if (host.username().startsWith(u'#'))
-        host.setUsername(QString());
-    host.setPassword(SecureString());
 
     if (!askCredentials(&host))
         return;

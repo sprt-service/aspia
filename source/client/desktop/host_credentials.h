@@ -79,6 +79,15 @@ Source resolve(HostConfig* host,
 // The same with the credentials read from |db|.
 Source apply(HostConfig* host, const SecureString& embedded_password, Database& db = Database::instance());
 
+// The decision of the window after the host refused the credentials: whether the user is asked
+// again. Returns false when the host has a saved user name (it is changed in the host editor, not
+// in the dialog). Returns true otherwise: the credentials of the command line, a record that is
+// missing and a record that did not read all go to the dialog, and the default of the company is
+// never tried again. Then the user name of a connection by ID (#...) and the password of |host|
+// are cleared, so the dialog gets neither the refused password nor a default. Nothing is saved
+// and the password is never logged.
+bool prepareAskAgain(HostConfig* host, Database& db = Database::instance());
+
 } // namespace host_credentials
 
 #endif // CLIENT_DESKTOP_HOST_CREDENTIALS_H

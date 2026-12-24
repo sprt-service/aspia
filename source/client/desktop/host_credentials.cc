@@ -126,4 +126,24 @@ Source apply(HostConfig* host, const SecureString& embedded_password, Database& 
     return resolve(host, saved, embedded_password);
 }
 
+//--------------------------------------------------------------------------------------------------
+bool prepareAskAgain(HostConfig* host, Database& db)
+{
+    CHECK(host);
+
+    // The credentials of the command line are not the saved ones: when they are wrong, the user is asked.
+    // A saved record that cannot be read is not a saved user name: the dialog asks in that case too.
+    if (!host->hasExplicitCredentials())
+    {
+        const StoredCredentials saved = stored(*host, db);
+        if (saved.state == StoredState::FOUND && !saved.username.isEmpty())
+            return false;
+    }
+
+    if (host->username().startsWith(u'#'))
+        host->setUsername(QString());
+    host->setPassword(SecureString());
+    return true;
+}
+
 } // namespace host_credentials
