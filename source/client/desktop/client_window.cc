@@ -33,11 +33,13 @@
 #include "base/threading/worker.h"
 #include "client/session_keeper.h"
 #include "client/desktop/authorization_dialog.h"
+#include "client/desktop/host_credentials.h"
 #include "client/desktop/status_overlay.h"
 #include "client/router/router_controller.h"
 #include "client/storage/host_key_store.h"
 #include "client/storage/local_host_store.h"
 #include "client/storage/router_host_store.h"
+#include "client/storage/secret_slot.h"
 #include "client/workers/network_worker.h"
 #include "common/desktop/msg_box.h"
 #include "common/desktop/router_error.h"
@@ -57,17 +59,6 @@ qint64 nextClientId()
 {
     static qint64 last_client_id = 0;
     return ++last_client_id;
-}
-
-//--------------------------------------------------------------------------------------------------
-std::optional<std::pair<QString, SecureString>> storedCredentials(const HostConfig& host)
-{
-    if (!host.hasPermanentId())
-        return std::nullopt;
-
-    return host.entryId() > 0 ?
-        LocalHostStore().credentials(host.entryId()) :
-        RouterHostStore().credentials(stringToHostId(host.address()));
 }
 
 } // namespace
@@ -130,19 +121,9 @@ bool ClientWindow::connectToHost(HostConfig host, const ProfileConfig& profile, 
     LOG(INFO) << "Connecting to host";
     setClientTitle(host, session_type_);
 
-    // The credentials of the command line win over the saved ones.
-    std::optional<std::pair<QString, SecureString>> credentials;
-    if (!host.hasExplicitCredentials())
-        credentials = storedCredentials(host);
-
-    if (credentials.has_value())
-    {
-        LOG(INFO) << "Using stored credentials of host" << host.address();
-        host.setUsername(credentials->first);
-        host.setPassword(credentials->second);
-    }
-
-    if (host.username().isEmpty() || host.password().isEmpty())
+    // The command line, then the saved credentials, then the default of the company; the dialog only
+    // when none of them gives both the user name and the password.
+    if (host_credentials::apply(&host, secret_slot::embeddedPassword()) == host_credentials::Source::DIALOG)
     {
         LOG(INFO) << "Empty user name or password";
 
@@ -653,8 +634,9 @@ void ClientWindow::askCredentialsAgain()
 
     // Stored credentials are changed in the host editor, not here.
     // The credentials of the command line are not the saved ones: when they are wrong, the user is asked.
+    // The default of the company is not tried again here: a host that refused it gets the dialog.
     const std::optional<std::pair<QString, SecureString>> stored =
-        host.hasExplicitCredentials() ? std::nullopt : storedCredentials(host);
+        host.hasExplicitCredentials() ? std::nullopt : host_credentials::stored(host);
     if (stored.has_value() && !stored->first.isEmpty())
         return;
 

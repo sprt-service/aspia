@@ -26,6 +26,8 @@ collect_sources(SOURCE_CLIENT_CORE_DESKTOP
     client_tab.h
     client_window.cc
     client_window.h
+    host_credentials.cc
+    host_credentials.h
     credentials_tab.cc
     credentials_tab.h
     credentials_tab.ui
