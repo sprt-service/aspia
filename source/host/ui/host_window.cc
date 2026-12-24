@@ -168,6 +168,14 @@ HostWindow::HostWindow(QWidget* parent)
     ui->action_system_info->setChecked(one_time_sessions & proto::peer::SESSION_TYPE_SYSTEM_INFO);
     ui->action_text_chat->setChecked(one_time_sessions & proto::peer::SESSION_TYPE_CHAT);
 
+    // The access actions are read-only in the menu: their state is the one from oneTimeSessions
+    // and the user cannot change it here (checked state stays, so calcOneTimeSessions is unchanged).
+    ui->action_desktop_manage->setEnabled(false);
+    ui->action_terminal->setEnabled(false);
+    ui->action_file_transfer->setEnabled(false);
+    ui->action_system_info->setEnabled(false);
+    ui->action_text_chat->setEnabled(false);
+
     connect(ui->menu_access, &QMenu::triggered, this, &HostWindow::onOneTimeSessionsChanged);
 
 #if !defined(Q_OS_MACOS)
