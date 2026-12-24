@@ -16,7 +16,6 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "client/desktop/management/local_host_dialog.h"
-#include "client/desktop/management/ui_local_host_dialog.h"
 
 #include <QAction>
 #include <QClipboard>
@@ -37,7 +36,11 @@
 class LocalHostDialogTestPeer
 {
 public:
-    static PasswordEdit* passwordField(LocalHostDialog& dialog) { return dialog.ui->edit_password; }
+    // The generated ui_*.h is not visible to the test target, so the field is found by its name.
+    static PasswordEdit* passwordField(LocalHostDialog& dialog)
+    {
+        return dialog.findChild<PasswordEdit*>(QStringLiteral("edit_password"));
+    }
 };
 
 namespace {

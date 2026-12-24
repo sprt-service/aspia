@@ -17,7 +17,6 @@
 //
 
 #include "client/desktop/management/router_host_dialog.h"
-#include "client/desktop/management/ui_router_host_dialog.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -54,7 +53,11 @@ public:
     // needs a session with the router, which this stand does not have.
     static bool save(RouterHostDialog& dialog) { return dialog.saveCredentials() && dialog.saveProfile(); }
 
-    static PasswordEdit* passwordField(RouterHostDialog& dialog) { return dialog.ui->edit_password; }
+    // The generated ui_*.h is not visible to the test target, so the field is found by its name.
+    static PasswordEdit* passwordField(RouterHostDialog& dialog)
+    {
+        return dialog.findChild<PasswordEdit*>(QStringLiteral("edit_password"));
+    }
 };
 
 namespace {
