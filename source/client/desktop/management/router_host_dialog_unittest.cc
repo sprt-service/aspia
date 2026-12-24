@@ -17,10 +17,14 @@
 //
 
 #include "client/desktop/management/router_host_dialog.h"
+#include "client/desktop/management/ui_router_host_dialog.h"
 
+#include <QAction>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QLineEdit>
 #include <QTemporaryDir>
 #include <QTest>
@@ -39,6 +43,7 @@
 #include "client/storage/credential_store.h"
 #include "client/storage/profile_store.h"
 #include "client/storage/router_host_store.h"
+#include "common/desktop/password_edit.h"
 
 class RouterHostDialogTestPeer
 {
@@ -48,6 +53,8 @@ public:
     // What the Ok button does with the credentials and the profile of the host. The button itself
     // needs a session with the router, which this stand does not have.
     static bool save(RouterHostDialog& dialog) { return dialog.saveCredentials() && dialog.saveProfile(); }
+
+    static PasswordEdit* passwordField(RouterHostDialog& dialog) { return dialog.ui->edit_password; }
 };
 
 namespace {
@@ -256,4 +263,45 @@ TEST_F(RouterHostDialogTest, ChangeThatCameWhileTheDialogIsOpenStaysWhenTheFormI
 
     EXPECT_EQ(storedHost().username(), QString("laptop"));
     EXPECT_EQ(unsyncedHostCount(), 0);
+}
+
+//--------------------------------------------------------------------------------------------------
+// The password of the host is shown in the form as dots and is never shown back: no eye button, the
+// field stays in the password echo mode, and copy, cut and drag give nothing. The value below is
+// made up for the test.
+TEST_F(RouterHostDialogTest, HostPasswordHasNoButtonAndCannotBeTakenOut)
+{
+    const char kText[] = "test-value-123";
+    const char kSentinel[] = "clipboard-sentinel";
+
+    RouterHostDialog dialog(routerHost(), nullptr);
+    PasswordEdit* field = RouterHostDialogTestPeer::passwordField(dialog);
+    ASSERT_TRUE(field);
+
+    EXPECT_TRUE(field->actions().isEmpty());
+    EXPECT_EQ(field->echoMode(), QLineEdit::Password);
+    EXPECT_FALSE(field->isShowPassword());
+
+    field->setPassword(SecureString(QString(kText)));
+    field->selectAll();
+    EXPECT_EQ(field->echoMode(), QLineEdit::Password);
+    EXPECT_FALSE(field->displayText().contains(QString(kText)));
+
+    QClipboard* clipboard = QGuiApplication::clipboard();
+    clipboard->setText(kSentinel);
+
+    field->copy();
+    EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+    QTest::keyClick(field, Qt::Key_C, Qt::ControlModifier);
+    EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+    field->cut();
+    EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+    // Still editable: typing replaces the value.
+    field->setPassword(SecureString(QString(kText)));
+    field->selectAll();
+    QTest::keyClicks(field, "new-value");
+    EXPECT_EQ(field->password().toString(), QString("new-value"));
 }

@@ -54,6 +54,8 @@ private:
     qint64 group_id_ = 0;
     qint64 modify_time_ = 0;
 
+    friend class LocalHostDialogTestPeer;
+
     Q_DISABLE_COPY_MOVE(LocalHostDialog)
 };
 

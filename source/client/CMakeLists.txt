@@ -72,6 +72,7 @@ list(APPEND SOURCE_CLIENT_TESTS
     desktop/management/edit_model_unittest.cc
     desktop/management/host_list_model_unittest.cc
     desktop/management/local_group_widget_unittest.cc
+    desktop/management/local_host_dialog_unittest.cc
     desktop/management/local_host_list_model_unittest.cc
     desktop/management/profile_combo_box_unittest.cc
     desktop/management/relay_list_model_unittest.cc

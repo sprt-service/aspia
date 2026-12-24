@@ -65,7 +65,9 @@ LocalHostDialog::LocalHostDialog(qint64 entry_id, qint64 group_id, QWidget* pare
 
     ui->edit_name->setMaxLength(LocalHostConfig::kMaxNameLength);
     ui->edit_username->setMaxLength(static_cast<int>(User::kMaxUserNameLength));
-    ui->edit_password->setShowPasswordButtonVisible(true);
+    // The password of the host is never shown: no eye button, the field stays in the password echo
+    // mode, so Qt also refuses to copy, cut or drag the text out of it. Typing a new one works.
+    ui->edit_password->setShowPasswordButtonVisible(false);
     ui->edit_comment->setMaxLength(LocalHostConfig::kMaxCommentLength);
     connect(RouterController::instance(), &RouterController::sig_localHostsChanged,
             this, &LocalHostDialog::onLocalHostsChanged);
