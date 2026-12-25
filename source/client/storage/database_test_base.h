@@ -462,6 +462,24 @@ protected:
         EXPECT_TRUE(router_hosts_.add(routerHost(host_id, username, password)));
     }
 
+    // The store refuses a record with only a user name or only a password, but such a record can
+    // come from an older version or another device. Writes it around the validation of add().
+    void addIncompleteRouterHost(HostId host_id, const QString& username, const QString& password)
+    {
+        addRouterHost(host_id, QStringLiteral("placeholder"), QStringLiteral("placeholder"));
+
+        RouterHostConfig incomplete = routerHost(host_id, username, password);
+        std::optional<QByteArray> data = incomplete.encryptedData();
+        ASSERT_TRUE(data.has_value());
+
+        SqlDatabase raw;
+        ASSERT_TRUE(raw.open(file_path_));
+        SqlQuery query(raw, "UPDATE router_hosts SET data=? WHERE host_id=?");
+        query.addBlob(*data);
+        query.addUInt64(host_id);
+        ASSERT_TRUE(query.exec());
+    }
+
     QList<RouterHostConfig> allRouterHosts()
     {
         QList<RouterHostConfig> hosts;
