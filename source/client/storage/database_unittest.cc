@@ -780,6 +780,68 @@ TEST_F(DatabaseTest, SyncStorageIsDroppedWhenSyncIsTurnedOff)
 }
 
 //--------------------------------------------------------------------------------------------------
+// The settings form builds a new record out of its fields and its synchronization box is locked.
+// An old installation keeps the synchronization on: saving the form (here only the session type
+// changes) must keep the switch, the storage, its key and the synchronization state of the
+// records, and the address of the router (an IP) must stay as it is.
+TEST_F(DatabaseTest, SavingTheSettingsFormKeepsTheSynchronizationOfTheStoredRouter)
+{
+    RouterConfig initial;
+    initial.setAddress("192.168.1.10");
+    initial.setUsername("router-user");
+    initial.setPassword(SecureString("router-secret"));
+    initial.setSyncEnabled(true);
+    ASSERT_TRUE(router_store_.save(initial));
+
+    const qint64 credential_id = addCredential("kept", "user", "secret");
+
+    const QByteArray storage_id = Random::byteArray(16);
+    const SecureByteArray key(Random::byteArray(32));
+    ASSERT_EQ(router_store_.setSyncStorage(*findRouter(db_), storage_id, key, false),
+              Database::SyncResult::DONE);
+    ASSERT_TRUE(markSynced("credentials", credential_id, 7));
+    ASSERT_TRUE(setReceivedCredentialsRevision(12));
+
+    // What SettingsTab::routerFromUi() builds: the box is off, the saved switch is taken over.
+    std::optional<RouterConfig> stored = findRouter(db_);
+    ASSERT_TRUE(stored.has_value());
+
+    RouterConfig edited;
+    edited.setAddress("192.168.1.10");
+    edited.setSessionType(proto::router::SESSION_TYPE_MANAGER);
+    edited.setUsername("router-user");
+    edited.setPassword(SecureString("router-secret"));
+    edited.setEnabled(true);
+    edited.setSyncEnabled(false);
+    edited.keepSyncOf(*stored);
+    EXPECT_TRUE(edited.isSyncEnabled());
+    ASSERT_TRUE(router_store_.save(edited));
+
+    stored = findRouter(db_);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->address(), QString("192.168.1.10"));
+    EXPECT_EQ(stored->sessionType(), proto::router::SESSION_TYPE_MANAGER);
+    EXPECT_TRUE(stored->isSyncEnabled());
+    EXPECT_EQ(stored->syncStorageId(), storage_id);
+    EXPECT_EQ(stored->syncStorageKey(), key);
+
+    EXPECT_EQ(sync_store_.receivedRevision(proto::router::SYNC_DATA_TYPE_CREDENTIALS), 12);
+
+    const QList<CredentialStore::Unsynced> unsynced = unsyncedCredentials();
+    EXPECT_TRUE(unsynced.isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// Nothing is saved yet: the form has no switch to keep, the synchronization stays off.
+TEST_F(DatabaseTest, SettingsFormWithoutAStoredRouterKeepsTheSynchronizationOff)
+{
+    RouterConfig edited;
+    edited.setSyncEnabled(true);
+    edited.keepSyncOf(RouterConfig());
+    EXPECT_FALSE(edited.isSyncEnabled());
+}
+
+//--------------------------------------------------------------------------------------------------
 // The same for the groups and the hosts of the device. They stay in their places, and they are new
 // to whatever storage comes next.
 TEST_F(DatabaseTest, GroupsAndHostsStayWhenSyncIsTurnedOff)

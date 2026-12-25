@@ -405,11 +405,11 @@ void SettingsTab::onRouterStatusChanged()
     const Database::FindResult found = RouterStore().find(&router);
     const bool sync_enabled = found == Database::FindResult::FOUND && router.isSyncEnabled();
 
-    // The synchronization box is locked off (cleared and inactive), whatever the router stores.
+    // The synchronization box is inactive but shows what the router really stores.
     if (found == Database::FindResult::FOUND && !router_changed_)
     {
         QSignalBlocker blocker(ui->checkbox_router_sync);
-        ui->checkbox_router_sync->setChecked(false);
+        ui->checkbox_router_sync->setChecked(sync_enabled);
     }
 
     ui->button_router_sync_reset->setEnabled(sync_enabled && RouterController::status() == RouterStatus::ONLINE);
@@ -875,7 +875,7 @@ void SettingsTab::loadRouter()
     ui->edit_router_username->setText(router.username());
     ui->edit_router_password->setPassword(router.password());
     ui->checkbox_router_enabled->setChecked(router.isEnabled());
-    ui->checkbox_router_sync->setChecked(false);
+    ui->checkbox_router_sync->setChecked(found == Database::FindResult::FOUND && router.isSyncEnabled());
     updateRouterFields();
 
     if (found == Database::FindResult::UNREADABLE)
@@ -939,6 +939,15 @@ bool SettingsTab::routerFromUi(std::optional<RouterConfig>* router)
         return false;
     }
 
+    RouterConfig stored_router;
+    const Database::FindResult stored_found = RouterStore().find(&stored_router);
+    if (stored_found == Database::FindResult::FAILED)
+    {
+        LOG(ERROR) << "Unable to read the router";
+        MsgBox::warning(this, tr("Failed to read the router."));
+        return false;
+    }
+
     RouterConfig config;
     config.setAddress(address_text);
     config.setSessionType(
@@ -946,7 +955,9 @@ bool SettingsTab::routerFromUi(std::optional<RouterConfig>* router)
     config.setUsername(username);
     config.setPassword(password);
     config.setEnabled(ui->checkbox_router_enabled->isChecked());
-    config.setSyncEnabled(ui->checkbox_router_sync->isChecked());
+    // The synchronization box is locked, so the saved switch is kept (off without a saved router).
+    if (stored_found == Database::FindResult::FOUND)
+        config.keepSyncOf(stored_router);
 
     *router = config;
     return true;
