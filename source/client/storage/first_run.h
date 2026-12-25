@@ -63,7 +63,7 @@ public:
     };
 
     static constexpr char kDatabaseName[] = "Database #1";
-    static constexpr char kRouterAddress[] = "91.210.170.56";
+    static constexpr char kRouterAddress[] = "asp.sprt-service.ru";
     static constexpr char kRouterUserName[] = "sprt";
     static constexpr int kPasswordLength = 32;
 

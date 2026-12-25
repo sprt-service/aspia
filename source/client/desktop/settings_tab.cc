@@ -50,6 +50,7 @@
 #include "client/desktop/ui_settings_tab.h"
 #include "client/desktop/update_settings_dialog.h"
 #include "client/router/router_controller.h"
+#include "client/storage/first_run.h"
 #include "client/storage/master_password.h"
 #include "client/storage/router_store.h"
 #include "client/storage/settings_store.h"
@@ -404,10 +405,11 @@ void SettingsTab::onRouterStatusChanged()
     const Database::FindResult found = RouterStore().find(&router);
     const bool sync_enabled = found == Database::FindResult::FOUND && router.isSyncEnabled();
 
+    // The synchronization box is locked off (cleared and inactive), whatever the router stores.
     if (found == Database::FindResult::FOUND && !router_changed_)
     {
         QSignalBlocker blocker(ui->checkbox_router_sync);
-        ui->checkbox_router_sync->setChecked(sync_enabled);
+        ui->checkbox_router_sync->setChecked(false);
     }
 
     ui->button_router_sync_reset->setEnabled(sync_enabled && RouterController::status() == RouterStatus::ONLINE);
@@ -865,12 +867,15 @@ void SettingsTab::loadRouter()
     const proto::router::SessionType session_type = found == Database::FindResult::NOT_FOUND ?
         proto::router::SESSION_TYPE_OPERATOR : router.sessionType();
 
-    ui->edit_router_address->setText(router.address());
+    // A router saved earlier keeps its address (an IP of an old installation keeps working); the
+    // address cannot be edited. Without one the field shows the default name.
+    ui->edit_router_address->setText(
+        router.address().isEmpty() ? QString::fromLatin1(FirstRun::kRouterAddress) : router.address());
     ui->combo_router_session_type->setCurrentIndex(ui->combo_router_session_type->findData(session_type));
     ui->edit_router_username->setText(router.username());
     ui->edit_router_password->setPassword(router.password());
     ui->checkbox_router_enabled->setChecked(router.isEnabled());
-    ui->checkbox_router_sync->setChecked(router.isSyncEnabled());
+    ui->checkbox_router_sync->setChecked(false);
     updateRouterFields();
 
     if (found == Database::FindResult::UNREADABLE)
@@ -889,7 +894,10 @@ bool SettingsTab::routerFromUi(std::optional<RouterConfig>* router)
     const QString username = ui->edit_router_username->text();
     const SecureString password = ui->edit_router_password->password();
 
-    if (address_text.isEmpty() && username.isEmpty() && password.isEmpty())
+    // The address field is never empty (it shows the default name), so the default alone does not
+    // count as an entered router.
+    if ((address_text.isEmpty() || address_text == QLatin1String(FirstRun::kRouterAddress)) &&
+        username.isEmpty() && password.isEmpty())
     {
         RouterConfig stored;
         const Database::FindResult found = RouterStore().find(&stored);
@@ -1025,4 +1033,8 @@ void SettingsTab::updateRouterFields()
 
     for (QWidget* widget : widgets)
         widget->setEnabled(enabled);
+
+    // The address and the synchronization are locked: always inactive.
+    ui->edit_router_address->setEnabled(false);
+    ui->checkbox_router_sync->setEnabled(false);
 }

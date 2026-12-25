@@ -32,9 +32,14 @@ const QString kCheckUpdatesParam = "update/check_updates";
 const QString kUpdateServerParam = "update/address";
 const QString kUpdateChannelParam = "update/channel";
 
+QString g_test_file_path;
+
 //--------------------------------------------------------------------------------------------------
 QString filePath()
 {
+    if (!g_test_file_path.isEmpty())
+        return g_test_file_path;
+
 #if defined(Q_OS_WINDOWS)
     // Only administrators can write next to the installed application.
     return QCoreApplication::applicationDirPath() + "/client.ini";
@@ -54,6 +59,13 @@ SystemSettings::SystemSettings()
 
 //--------------------------------------------------------------------------------------------------
 SystemSettings::~SystemSettings() = default;
+
+//--------------------------------------------------------------------------------------------------
+// static
+void SystemSettings::setFilePathForTests(const QString& path)
+{
+    g_test_file_path = path;
+}
 
 //--------------------------------------------------------------------------------------------------
 bool SystemSettings::sync()
@@ -79,7 +91,8 @@ bool SystemSettings::sync()
 //--------------------------------------------------------------------------------------------------
 bool SystemSettings::isCheckUpdatesEnabled() const
 {
-    return settings_.value(kCheckUpdatesParam, true).toBool();
+    // Locked off: a value saved earlier (true is the default) must not start the check.
+    return false;
 }
 
 //--------------------------------------------------------------------------------------------------

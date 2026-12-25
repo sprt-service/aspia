@@ -39,7 +39,9 @@ UpdateSettingsDialog::UpdateSettingsDialog(QWidget* parent)
 
     SystemSettings settings;
 
-    ui->checkbox_check_updates->setChecked(settings.isCheckUpdatesEnabled());
+    // The check on startup is locked off: the box is cleared and cannot be changed.
+    ui->checkbox_check_updates->setChecked(false);
+    ui->checkbox_check_updates->setEnabled(false);
 
     ui->edit_server->setPlaceholderText(kUpdateServer);
     ui->edit_server->setText(settings.updateServer());
@@ -99,14 +101,12 @@ void UpdateSettingsDialog::onButtonBoxClicked(QAbstractButton* button)
         }
     }
 
-    const bool check_updates = ui->checkbox_check_updates->isChecked();
     const QString channel = ui->combobox_channel->currentData().toString();
 
-    LOG(INFO) << "[ACTION] Update settings changed (check:" << check_updates << "server:" << server
-              << "channel:" << channel << ")";
+    LOG(INFO) << "[ACTION] Update settings changed (server:" << server << "channel:" << channel << ")";
 
+    // The check flag is locked off and is not written here.
     SystemSettings settings;
-    settings.setCheckUpdatesEnabled(check_updates);
     settings.setUpdateServer(server);
     settings.setUpdateChannel(channel);
 
