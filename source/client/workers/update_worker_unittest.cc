@@ -25,6 +25,7 @@
 #include "base/crypto/data_cryptor.h"
 #include "base/crypto/random.h"
 #include "base/crypto/secure_string.h"
+#include "base/update/update_checker.h"
 #include "client/router/router_test_fixture.h"
 #include "client/storage/database.h"
 #include "client/storage/system_settings.h"
