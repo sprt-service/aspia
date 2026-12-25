@@ -53,6 +53,11 @@ public:
 
     bool isSyncConfirmationNeeded(const RouterConfig& edited) const;
 
+    // The form of the settings has no active synchronization box, so the record built out of it
+    // takes the switch of the saved one (off when nothing is saved). Otherwise any save would turn
+    // the synchronization off and detach the device from its storage.
+    void keepSyncOf(const RouterConfig& stored) { sync_enabled_ = stored.sync_enabled_; }
+
     proto::router::SessionType sessionType() const { return session_type_; }
     void setSessionType(proto::router::SessionType type) { session_type_ = type; }
 
