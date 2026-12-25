@@ -74,6 +74,8 @@ private:
     ScopedQPointer<UpdateInstaller> update_installer_;
     ScopedQPointer<UpdateClient> update_client_;
 
+    friend class UpdateWorkerTestPeer;
+
     Q_DISABLE_COPY_MOVE(UpdateWorker)
 };
 

@@ -39,6 +39,7 @@ collect_sources(SOURCE_HOST_WORKERS
     user_ipc_worker.h)
 
 collect_sources(SOURCE_HOST_WORKERS_TESTS
+    update_worker_unittest.cc
     user_ipc_worker_unittest.cc)
 
 if (WIN32)

@@ -34,6 +34,10 @@
 
 namespace {
 
+// The host neither checks for updates nor installs them. The settings of the updates stay as they
+// are and are not read to decide that.
+constexpr bool kUpdatesDisabled = true;
+
 const qint64 kSecondsPerDay = 24 * 60 * 60;
 const qint64 kRetryInterval = 60 * 60; // Seconds.
 
@@ -70,6 +74,13 @@ UpdateWorker::~UpdateWorker()
 //--------------------------------------------------------------------------------------------------
 void UpdateWorker::onCheckUpdates()
 {
+    // This build of the host does not check for updates, whatever the settings and the router say.
+    if (kUpdatesDisabled)
+    {
+        LOG(INFO) << "Updates are disabled in this build. The update is not checked";
+        return;
+    }
+
     if (update_checker_ || update_downloader_ || update_installer_ || update_client_)
     {
         LOG(INFO) << "Update already in progress";
@@ -115,6 +126,13 @@ void UpdateWorker::onCheckUpdates()
 void UpdateWorker::onUpdateFromRouter(const QString& address, quint16 port, const QByteArray& public_key,
     const QVersionNumber& version, const QString& update_guid)
 {
+    // The same for the update offered by the router: nothing is downloaded or installed.
+    if (kUpdatesDisabled)
+    {
+        LOG(INFO) << "Updates are disabled in this build. The update from the router is ignored";
+        return;
+    }
+
     if (update_client_)
     {
         LOG(INFO) << "Update already in progress";
@@ -359,6 +377,10 @@ void UpdateWorker::onUpdateClientDownloadFailed()
 //--------------------------------------------------------------------------------------------------
 void UpdateWorker::checkForUpdates()
 {
+    // Neither the schedule nor the retry time starts a check.
+    if (kUpdatesDisabled)
+        return;
+
     // The router updates the hosts connected to it.
     if (Database::instance().isRouterEnabled())
         return;
