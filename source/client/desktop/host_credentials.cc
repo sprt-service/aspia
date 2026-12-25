@@ -89,6 +89,18 @@ Source resolve(HostConfig* host,
 
         if (stored.state == StoredState::FOUND)
         {
+            // A record with only a user name or only a password is not what the user chose to
+            // save: for the default it counts as missing, when the default can be used at all.
+            if (stored.username.isEmpty() != stored.password.isEmpty() &&
+                isDefaultAllowed(*host) && !embedded_password.isEmpty())
+            {
+                LOG(INFO) << "Stored credentials of host" << host->address()
+                          << "are incomplete, using default credentials";
+                host->setUsername(QString::fromUtf16(kDefaultUserName));
+                host->setPassword(embedded_password);
+                return Source::DEFAULT;
+            }
+
             LOG(INFO) << "Using stored credentials of host" << host->address();
             host->setUsername(stored.username);
             host->setPassword(stored.password);
@@ -136,7 +148,8 @@ bool prepareAskAgain(HostConfig* host, Database& db)
     if (!host->hasExplicitCredentials())
     {
         const StoredCredentials saved = stored(*host, db);
-        if (saved.state == StoredState::FOUND && !saved.username.isEmpty())
+        // An incomplete record counts as missing (see resolve()), so it is not a saved user name.
+        if (saved.state == StoredState::FOUND && !saved.username.isEmpty() && !saved.password.isEmpty())
             return false;
     }
 

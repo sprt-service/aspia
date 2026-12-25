@@ -163,24 +163,96 @@ TEST(HostCredentialsTest, SavedCredentialsWinOverTheDefault)
 }
 
 //--------------------------------------------------------------------------------------------------
-TEST(HostCredentialsTest, SavedUserNameWithoutPasswordIsNotCompletedByTheDefault)
+// A saved record with only a user name is not a choice of the user: the default replaces it.
+TEST(HostCredentialsTest, SavedUserNameWithoutPasswordIsReplacedByTheDefault)
 {
     HostConfig host = addressHost();
+    const SecureString password = slotPassword(kDummy);
 
-    EXPECT_EQ(host_credentials::resolve(&host, savedPair("operator", ""), slotPassword(kDummy)),
-              Source::DIALOG);
-    EXPECT_EQ(host.username(), QString("operator"));
-    EXPECT_TRUE(host.password().isEmpty());
+    EXPECT_EQ(host_credentials::resolve(&host, savedPair("operator", ""), password), Source::DEFAULT);
+    EXPECT_EQ(host.username(), defaultUser());
+    EXPECT_TRUE(host.password() == password);
 }
 
 //--------------------------------------------------------------------------------------------------
-TEST(HostCredentialsTest, SavedPasswordWithoutUserNameIsNotGivenTheDefaultUser)
+TEST(HostCredentialsTest, SavedPasswordWithoutUserNameIsReplacedByTheDefault)
 {
     HostConfig host = addressHost();
+    const SecureString password = slotPassword(kDummy);
 
-    EXPECT_EQ(host_credentials::resolve(&host, savedPair(QString(), kOther), slotPassword(kDummy)),
+    EXPECT_EQ(host_credentials::resolve(&host, savedPair(QString(), kOther), password), Source::DEFAULT);
+    EXPECT_EQ(host.username(), defaultUser());
+    EXPECT_TRUE(host.password() == password);
+    EXPECT_FALSE(host.password() == SecureString(QString::fromLatin1(kOther)));
+}
+
+//--------------------------------------------------------------------------------------------------
+TEST(HostCredentialsTest, IncompleteSavedRecordOfAPermanentIdGetsTheDefault)
+{
+    HostConfig host = idHost();
+    ASSERT_TRUE(host.hasPermanentId());
+
+    EXPECT_EQ(host_credentials::resolve(&host, savedPair("operator", ""), slotPassword(kDummy)),
+              Source::DEFAULT);
+    EXPECT_EQ(host.username(), defaultUser());
+}
+
+//--------------------------------------------------------------------------------------------------
+// The default replaces an incomplete record only when it can be used: with an empty or a damaged
+// slot the part that is saved goes to the dialog.
+TEST(HostCredentialsTest, IncompleteSavedRecordWithoutAUsableSlotGoesToTheDialog)
+{
+    for (const SecureString& slot : { emptySlotPassword(), damagedSlotPassword() })
+    {
+        HostConfig named = addressHost();
+        EXPECT_EQ(host_credentials::resolve(&named, savedPair("operator", ""), slot), Source::DIALOG);
+        EXPECT_EQ(named.username(), QString("operator"));
+        EXPECT_TRUE(named.password().isEmpty());
+
+        HostConfig keyed = addressHost();
+        EXPECT_EQ(host_credentials::resolve(&keyed, savedPair(QString(), kOther), slot), Source::DIALOG);
+        EXPECT_TRUE(keyed.username().isEmpty());
+        EXPECT_TRUE(keyed.password() == SecureString(QString::fromLatin1(kOther)));
+    }
+}
+
+//--------------------------------------------------------------------------------------------------
+// A host that does not take the default (portable, temporary ID, no address) keeps the dialog
+// with the saved part filled in.
+TEST(HostCredentialsTest, IncompleteSavedRecordOfAHostWithoutDefaultGoesToTheDialog)
+{
+    HostConfig portable = addressHost();
+    portable.setPortable(true);
+    ASSERT_FALSE(host_credentials::isDefaultAllowed(portable));
+    EXPECT_EQ(host_credentials::resolve(&portable, savedPair("operator", ""), slotPassword(kDummy)),
               Source::DIALOG);
-    EXPECT_TRUE(host.username().isEmpty());
+    EXPECT_EQ(portable.username(), QString("operator"));
+    EXPECT_TRUE(portable.password().isEmpty());
+
+    HostConfig temporary = idHost(kMinTempHostId);
+    ASSERT_FALSE(host_credentials::isDefaultAllowed(temporary));
+    EXPECT_EQ(host_credentials::resolve(&temporary, savedPair(QString(), kOther), slotPassword(kDummy)),
+              Source::DIALOG);
+    EXPECT_TRUE(temporary.username().isEmpty());
+    EXPECT_TRUE(temporary.password() == SecureString(QString::fromLatin1(kOther)));
+
+    HostConfig no_address;
+    EXPECT_EQ(host_credentials::resolve(&no_address, savedPair("operator", ""), slotPassword(kDummy)),
+              Source::DIALOG);
+}
+
+//--------------------------------------------------------------------------------------------------
+// The command line is the user's own choice: an incomplete record does not take it away.
+TEST(HostCredentialsTest, IncompleteSavedRecordDoesNotOverrideTheCommandLine)
+{
+    HostConfig host = addressHost();
+    host.setUsername("cli-user");
+    host.setPassword(SecureString(QString::fromLatin1(kOther)));
+    host.setExplicitCredentials(true);
+
+    EXPECT_EQ(host_credentials::resolve(&host, savedPair("operator", ""), slotPassword(kDummy)),
+              Source::EXPLICIT);
+    EXPECT_EQ(host.username(), QString("cli-user"));
     EXPECT_TRUE(host.password() == SecureString(QString::fromLatin1(kOther)));
 }
 

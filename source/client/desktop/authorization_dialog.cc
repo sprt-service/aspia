@@ -38,9 +38,12 @@ AuthorizationDialog::AuthorizationDialog(QWidget* parent)
     LOG(INFO) << "Ctor";
     ui->setupUi(this);
 
-    ui->edit_password->setShowPasswordButtonVisible(true);
-    ui->edit_one_time_password->setShowPasswordButtonVisible(true);
-    ui->edit_one_time_password->setShowPassword(true);
+    // The passwords are never shown: no eye button, both fields stay in the password echo mode, so
+    // Qt also refuses to copy, cut or drag the text out of them. Typing and replacing works.
+    ui->edit_password->setShowPassword(false);
+    ui->edit_password->setShowPasswordButtonVisible(false);
+    ui->edit_one_time_password->setShowPassword(false);
+    ui->edit_one_time_password->setShowPasswordButtonVisible(false);
 
     connect(ui->buttonbox, &QDialogButtonBox::clicked,
             this, &AuthorizationDialog::onButtonBoxClicked);

@@ -118,6 +118,59 @@ TEST_F(HostCredentialsPathTest, RouterHostByIdWithARecordWithoutCredentialsGetsT
 }
 
 //--------------------------------------------------------------------------------------------------
+// A record of the book with only a user name or only a password counts as missing for the default.
+TEST_F(HostCredentialsPathTest, RouterHostByIdWithAnIncompleteRecordGetsTheDefault)
+{
+    const SecureString password = slotPassword();
+
+    addRouterHost(100500, "operator", "");
+    HostConfig named = HostConfig::forRouterHost(100500, "name");
+    EXPECT_EQ(apply(&named, password), Source::DEFAULT);
+    EXPECT_EQ(named.username(), QString("sprt"));
+    EXPECT_TRUE(named.password() == password);
+
+    addRouterHost(100501, "", "TEST-ONLY-saved-value");
+    HostConfig keyed = HostConfig::forRouterHost(100501, "name");
+    EXPECT_EQ(apply(&keyed, password), Source::DEFAULT);
+    EXPECT_EQ(keyed.username(), QString("sprt"));
+    EXPECT_TRUE(keyed.password() == password);
+}
+
+//--------------------------------------------------------------------------------------------------
+// The command line wins over an incomplete record, and a partial command line is not completed.
+TEST_F(HostCredentialsPathTest, IncompleteRecordDoesNotOverrideTheCommandLine)
+{
+    addRouterHost(100500, "operator", "");
+
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    host.setUsername("cli-user");
+    host.setPassword(SecureString(QString("TEST-ONLY-cli-value")));
+    host.setExplicitCredentials(true);
+    EXPECT_EQ(apply(&host, slotPassword()), Source::EXPLICIT);
+    EXPECT_EQ(host.username(), QString("cli-user"));
+    EXPECT_TRUE(host.password() == SecureString(QString("TEST-ONLY-cli-value")));
+
+    HostConfig partial = HostConfig::forRouterHost(100500, "name");
+    partial.setUsername("cli-user");
+    partial.setExplicitCredentials(true);
+    EXPECT_EQ(apply(&partial, slotPassword()), Source::DIALOG);
+    EXPECT_EQ(partial.username(), QString("cli-user"));
+    EXPECT_TRUE(partial.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// An incomplete record is not a saved user name: when the default is refused, the user is asked.
+TEST_F(HostCredentialsPathTest, RefusalOfTheDefaultOverAnIncompleteRecordAsks)
+{
+    addRouterHost(100500, "operator", "");
+    HostConfig host = HostConfig::forRouterHost(100500, "name");
+    ASSERT_EQ(apply(&host, slotPassword()), Source::DEFAULT);
+
+    EXPECT_TRUE(host_credentials::prepareAskAgain(&host, db_));
+    EXPECT_TRUE(host.password().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
 TEST_F(HostCredentialsPathTest, RouterHostByIdWithSavedCredentialsKeepsThem)
 {
     addRouterHost(100500, "operator", "TEST-ONLY-saved-value");

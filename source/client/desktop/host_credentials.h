@@ -68,8 +68,11 @@ StoredCredentials stored(const HostConfig& host, Database& db = Database::instan
 bool isDefaultAllowed(const HostConfig& host);
 
 // Fills the user name and the password of |host| from |stored| (unless the command line gave them)
-// and, only when the host has nothing at all, from the default with |embedded_password|. A user
-// name or a password that is set alone is never completed by the default: the dialog gets it.
+// and, when the host has nothing at all, from the default with |embedded_password|. A saved record
+// with only a user name or only a password counts as missing: the default replaces it, when the
+// host allows the default and the slot is valid; otherwise the dialog gets the part that is set.
+// A user name or a password of the command line that is set alone is never completed by the
+// default: the dialog gets it.
 // A record that did not read gives the dialog too, and the default is not put in its place.
 // Nothing is saved and the password is never logged.
 Source resolve(HostConfig* host,
@@ -80,8 +83,8 @@ Source resolve(HostConfig* host,
 Source apply(HostConfig* host, const SecureString& embedded_password, Database& db = Database::instance());
 
 // The decision of the window after the host refused the credentials: whether the user is asked
-// again. Returns false when the host has a saved user name (it is changed in the host editor, not
-// in the dialog). Returns true otherwise: the credentials of the command line, a record that is
+// again. Returns false when the host has a complete saved record (it is changed in the host editor,
+// not in the dialog); an incomplete record counts as missing. Returns true otherwise: the credentials of the command line, a record that is
 // missing and a record that did not read all go to the dialog, and the default of the company is
 // never tried again. Then the user name of a connection by ID (#...) and the password of |host|
 // are cleared, so the dialog gets neither the refused password nor a default. Nothing is saved

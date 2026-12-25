@@ -19,7 +19,9 @@
 #include "client/desktop/authorization_dialog.h"
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QRadioButton>
 #include <QLineEdit>
 #include <QTemporaryDir>
@@ -37,6 +39,7 @@
 #include "client/router/router_test_fixture.h"
 #include "client/storage/credential_store.h"
 #include "client/storage/user_settings.h"
+#include "common/desktop/password_edit.h"
 
 // The dialog offers the records of the database of the test thread and hears of their changes
 // from the controller, which stands here without a worker.
@@ -517,4 +520,58 @@ TEST_F(AuthorizationDialogTest, ChosenRecordRemovedOnAnotherDeviceIsNotReplacedB
     EXPECT_TRUE(user_password->isChecked());
     EXPECT_EQ(dialog.credentialId(), 0);
     EXPECT_TRUE(dialog.userName().isEmpty());
+}
+
+//--------------------------------------------------------------------------------------------------
+// Neither password of the dialog has an eye button or ever shows its text, and copy, cut and drag
+// give nothing out. Typing and replacing still work. The values below are made up for the test.
+TEST_F(AuthorizationDialogTest, PasswordFieldsHaveNoButtonAndCannotBeTakenOut)
+{
+    const char kText[] = "test-value-123";
+    const char kSentinel[] = "clipboard-sentinel";
+
+    for (const char* name : { "edit_password", "edit_one_time_password" })
+    {
+        SCOPED_TRACE(name);
+
+        const bool one_time = QString(name) == "edit_one_time_password";
+        rememberOneTimePassword(one_time);
+
+        AuthorizationDialog dialog;
+        dialog.setOneTimePasswordEnabled(true);
+        dialog.show();
+
+        // The generated ui header is not visible to the test target: the field is found by name.
+        PasswordEdit* field = dialog.findChild<PasswordEdit*>(QString::fromLatin1(name));
+        ASSERT_TRUE(field);
+        ASSERT_TRUE(field->isEnabled());
+
+        EXPECT_TRUE(field->actions().isEmpty());
+        EXPECT_EQ(field->echoMode(), QLineEdit::Password);
+        EXPECT_FALSE(field->isShowPassword());
+
+        field->setPassword(SecureString(QString(kText)));
+        field->selectAll();
+        EXPECT_EQ(field->echoMode(), QLineEdit::Password);
+        EXPECT_FALSE(field->displayText().contains(QString(kText)));
+
+        QClipboard* clipboard = QGuiApplication::clipboard();
+        clipboard->setText(kSentinel);
+
+        field->copy();
+        EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+        QTest::keyClick(field, Qt::Key_C, Qt::ControlModifier);
+        EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+        field->cut();
+        EXPECT_EQ(clipboard->text(), QString(kSentinel));
+
+        // Still editable: typing replaces the value, and the dialog hands over the new one.
+        field->setPassword(SecureString(QString(kText)));
+        field->selectAll();
+        QTest::keyClicks(field, "new-value");
+        EXPECT_EQ(field->password().toString(), QString("new-value"));
+        EXPECT_EQ(dialog.password().toString(), QString("new-value"));
+    }
 }
