@@ -180,7 +180,8 @@ list(APPEND SOURCE_HOST_TESTS
     router_manager_unittest.cc
     scale_reducer_unittest.cc
     screen_capturer_helper_unittest.cc
-    tests_main.cc)
+    tests_main.cc
+    ui/access_menu_unittest.cc)
 
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE

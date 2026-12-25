@@ -17,6 +17,7 @@
 #
 
 collect_sources(SOURCE_HOST_UI
+    access_menu.h
     application.cc
     application.h
     change_password_dialog.cc
