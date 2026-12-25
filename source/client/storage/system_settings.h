@@ -28,9 +28,14 @@ public:
     SystemSettings();
     ~SystemSettings();
 
+    // Tests point the settings to a file of their own; an empty path returns the default one.
+    static void setFilePathForTests(const QString& path);
+
     // Returns false when the settings did not reach the file.
     bool sync();
 
+    // The check for updates on startup is locked off in this build: the answer is always false,
+    // whatever an earlier run saved. The saved value, the server and the channel are not touched.
     bool isCheckUpdatesEnabled() const;
     void setCheckUpdatesEnabled(bool enable);
 

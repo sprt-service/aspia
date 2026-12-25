@@ -84,6 +84,7 @@ list(APPEND SOURCE_CLIENT_TESTS
     desktop/management/temp_host_list_model_unittest.cc
     desktop/management/user_list_model_unittest.cc
     desktop/password_edit_unittest.cc
+    desktop/update_settings_dialog_unittest.cc
     router/router_2fa_unittest.cc
     router/router_cache_unittest.cc
     router/router_controller_unittest.cc
@@ -110,6 +111,7 @@ list(APPEND SOURCE_CLIENT_TESTS
     storage/secret_slot_unittest.cc
     storage/settings_store_unittest.cc
     storage/sync_store_unittest.cc
+    storage/system_settings_unittest.cc
     storage/user_settings_unittest.cc
     sync/sync_credentials_unittest.cc
     sync/sync_crypto_unittest.cc
@@ -120,6 +122,7 @@ list(APPEND SOURCE_CLIENT_TESTS
     tests_main.cc
     workers/sync_exchange_unittest.cc
     workers/sync_worker_unittest.cc
+    workers/update_worker_unittest.cc
     workers/video_worker_unittest.cc)
 
 if (WIN32)

@@ -51,6 +51,8 @@ private slots:
 private:
     ScopedQPointer<UpdateChecker> update_checker_;
 
+    friend class UpdateWorkerTestPeer;
+
     Q_DISABLE_COPY_MOVE(UpdateWorker)
 };
 

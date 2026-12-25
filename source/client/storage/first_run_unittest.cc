@@ -195,7 +195,7 @@ TEST_F(FirstRunTest, RouterIsFilledAndWaitsForThePassword)
     RouterConfig router;
     ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
 
-    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.address(), QString("asp.sprt-service.ru"));
     EXPECT_EQ(router.username(), QString("sprt"));
     EXPECT_EQ(router.sessionType(), proto::router::SESSION_TYPE_MANAGER);
     EXPECT_TRUE(router.isEnabled());
@@ -213,7 +213,7 @@ TEST_F(FirstRunTest, RouterIsFilledAndWaitsForThePassword)
     RouterConfig saved;
     ASSERT_EQ(RouterStore().find(&saved), Database::FindResult::FOUND);
     EXPECT_TRUE(saved.isValid());
-    EXPECT_EQ(saved.address(), QString("91.210.170.56"));
+    EXPECT_EQ(saved.address(), QString("asp.sprt-service.ru"));
     EXPECT_EQ(saved.password(), SecureString("entered-by-the-user"));
 }
 
@@ -238,7 +238,7 @@ TEST_F(FirstRunTest, NextStartUnlocksByItself)
     // The records are readable with that key.
     RouterConfig router;
     EXPECT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
-    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.address(), QString("asp.sprt-service.ru"));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -637,7 +637,7 @@ TEST_F(FirstRunTest, RouterWithoutAPasswordSurvivesAChangeOfTheMasterKey)
 
     RouterConfig router;
     ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
-    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.address(), QString("asp.sprt-service.ru"));
     EXPECT_EQ(router.username(), QString("sprt"));
     EXPECT_TRUE(router.password().isEmpty());
 }
@@ -659,7 +659,7 @@ TEST_F(FirstRunTest, UserSaveOfARouterWithoutPasswordStaysRefused)
 
     RouterConfig after;
     ASSERT_EQ(RouterStore().find(&after), Database::FindResult::FOUND);
-    EXPECT_EQ(after.address(), QString("91.210.170.56"));
+    EXPECT_EQ(after.address(), QString("asp.sprt-service.ru"));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -696,7 +696,7 @@ TEST_F(FirstRunTest, RouterTakesThePasswordOfTheSlot)
     RouterConfig router;
     ASSERT_EQ(RouterStore().find(&router), Database::FindResult::FOUND);
 
-    EXPECT_EQ(router.address(), QString("91.210.170.56"));
+    EXPECT_EQ(router.address(), QString("asp.sprt-service.ru"));
     EXPECT_EQ(router.username(), QString("sprt"));
     EXPECT_EQ(router.sessionType(), proto::router::SESSION_TYPE_MANAGER);
     EXPECT_TRUE(router.isEnabled());
