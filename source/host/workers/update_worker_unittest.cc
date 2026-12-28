@@ -25,6 +25,10 @@
 
 #include <ctime>
 
+#include "base/net/http_file_downloader.h"
+#include "base/update/update_checker.h"
+#include "base/update/update_client.h"
+#include "base/update/update_installer.h"
 #include "host/host_storage.h"
 #include "host/system_settings.h"
 
