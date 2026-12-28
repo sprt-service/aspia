@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QTranslator>
@@ -966,6 +967,13 @@ void ConfigDialog::updateUpdatesTab()
 {
     // A host connected to a router takes updates only from the router.
     const bool managed = ui->checkbox_enable_router->isChecked();
+
+    // Managed by the router: the own update switch is off and locked (no signal, the state is set here).
+    if (managed)
+    {
+        QSignalBlocker blocker(ui->checkbox_auto_update);
+        ui->checkbox_auto_update->setChecked(false);
+    }
 
     const QList<QWidget*> widgets =
     {
