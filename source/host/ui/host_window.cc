@@ -174,8 +174,8 @@ HostWindow::HostWindow(QWidget* parent)
     // state stays, so calcOneTimeSessions is unchanged). Nothing else enables them again.
     ui->menu_access->setEnabled(false);
     lockAccessMenu(ui->menu_access->menuAction(),
-        { ui->action_desktop_manage, ui->action_terminal, ui->action_file_transfer,
-          ui->action_system_info, ui->action_text_chat });
+        QList<QAction*>{ ui->action_desktop_manage, ui->action_terminal, ui->action_file_transfer,
+                         ui->action_system_info, ui->action_text_chat });
 
     connect(ui->menu_access, &QMenu::triggered, this, &HostWindow::onOneTimeSessionsChanged);
 
