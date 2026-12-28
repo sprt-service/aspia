@@ -24,17 +24,31 @@
 
 namespace {
 
+// Stub with the same interface as QAction for the parts used by lockAccessMenu. QAction itself
+// cannot be created here: the tests run without QGuiApplication.
+class FakeAction
+{
+public:
+    void setEnabled(bool enabled) { enabled_ = enabled; }
+    bool isEnabled() const { return enabled_; }
+    void setChecked(bool checked) { checked_ = checked; }
+    bool isChecked() const { return checked_; }
+
+private:
+    bool enabled_ = true;
+    bool checked_ = false;
+};
+
 class AccessMenuTest : public testing::Test
 {
 protected:
     void SetUp() override
     {
-        menu_action_ = std::make_unique<QAction>();
+        menu_action_ = std::make_unique<FakeAction>();
 
         for (int i = 0; i < 5; ++i)
         {
-            auto action = std::make_unique<QAction>();
-            action->setCheckable(true);
+            auto action = std::make_unique<FakeAction>();
             action->setChecked(i % 2 == 0);
             actions_.append(action.release());
         }
@@ -42,11 +56,12 @@ protected:
 
     void TearDown() override
     {
-        qDeleteAll(actions_);
+        for (FakeAction* action : actions_)
+            delete action;
     }
 
-    std::unique_ptr<QAction> menu_action_;
-    QList<QAction*> actions_;
+    std::unique_ptr<FakeAction> menu_action_;
+    QList<FakeAction*> actions_;
 };
 
 } // namespace
@@ -61,7 +76,7 @@ TEST_F(AccessMenuTest, MenuAndActionsAreDisabled)
 
     EXPECT_FALSE(menu_action_->isEnabled());
     ASSERT_EQ(actions_.size(), 5);
-    for (const QAction* action : actions_)
+    for (const FakeAction* action : actions_)
         EXPECT_FALSE(action->isEnabled());
 }
 
@@ -81,11 +96,11 @@ TEST_F(AccessMenuTest, ChangeOfCheckedStateDoesNotEnable)
 {
     lockAccessMenu(menu_action_.get(), actions_);
 
-    for (QAction* action : actions_)
+    for (FakeAction* action : actions_)
         action->setChecked(!action->isChecked());
 
     EXPECT_FALSE(menu_action_->isEnabled());
-    for (const QAction* action : actions_)
+    for (const FakeAction* action : actions_)
         EXPECT_FALSE(action->isEnabled());
 }
 
@@ -93,8 +108,8 @@ TEST_F(AccessMenuTest, ChangeOfCheckedStateDoesNotEnable)
 // Missing items are skipped.
 TEST_F(AccessMenuTest, NullItemsAreSkipped)
 {
-    lockAccessMenu(nullptr, QList<QAction*>{ nullptr });
-    lockAccessMenu(menu_action_.get(), {});
+    lockAccessMenu<FakeAction>(nullptr, QList<FakeAction*>{ nullptr });
+    lockAccessMenu(menu_action_.get(), QList<FakeAction*>{});
 
     EXPECT_FALSE(menu_action_->isEnabled());
 }

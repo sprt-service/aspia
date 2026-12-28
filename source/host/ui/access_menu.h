@@ -19,17 +19,19 @@
 #ifndef HOST_UI_ACCESS_MENU_H
 #define HOST_UI_ACCESS_MENU_H
 
-#include <QAction>
 #include <QList>
 
-// The "Access" menu of the host window is read-only: the menu and its actions are disabled, and the
+// The \"Access\" menu of the host window is read-only: the menu and its actions are disabled, and the
 // checked state of the actions (the one from the one-time sessions) is not touched.
-inline void lockAccessMenu(QAction* menu_action, const QList<QAction*>& actions)
+// Template over the action type (QAction in the window, a light stub in the unit tests): the unit
+// tests run on QCoreApplication, where QAction cannot be created.
+template <typename MenuAction, typename Action>
+inline void lockAccessMenu(MenuAction* menu_action, const QList<Action*>& actions)
 {
     if (menu_action)
         menu_action->setEnabled(false);
 
-    for (QAction* action : actions)
+    for (Action* action : actions)
     {
         if (action)
             action->setEnabled(false);
