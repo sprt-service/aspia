@@ -18,6 +18,7 @@
 
 #include "router/host.h"
 
+#include <atomic>
 #include <set>
 #include <string_view>
 
@@ -39,7 +40,7 @@ const size_t kHostKeySize = 512;
 // Router policy (approved by the owner): a host that asks for an id for the first time is approved
 // automatically. Without it the id of a new host is temporary and changes on every restart until an
 // administrator approves the host.
-constexpr bool kAutoApproveNewHosts = true;
+std::atomic<bool> g_auto_approve_new_hosts{ true };
 
 std::string_view toView(const QByteArray& data)
 {
@@ -79,6 +80,18 @@ void releaseTempHostId(HostId host_id)
 }
 
 } // namespace
+
+//--------------------------------------------------------------------------------------------------
+void setAutoApproveNewHosts(bool enabled)
+{
+    g_auto_approve_new_hosts.store(enabled);
+}
+
+//--------------------------------------------------------------------------------------------------
+bool autoApproveNewHosts()
+{
+    return g_auto_approve_new_hosts.load();
+}
 
 //--------------------------------------------------------------------------------------------------
 Host::Host(Database& database, TcpChannel* channel, QObject* parent)
@@ -275,7 +288,7 @@ void Host::readHostIdRequest(const proto::router::HostIdRequest& host_id_request
 
         // Auto-approval: the new host is stored at once and gets its permanent id and this key, so
         // the id survives a restart of the host. Portable hosts keep the temporary id.
-        if (kAutoApproveNewHosts && !result.portable && database_.isValid())
+        if (autoApproveNewHosts() && !result.portable && database_.isValid())
         {
             HostStore store(database_);
             HostId permanent_id = kInvalidHostId;

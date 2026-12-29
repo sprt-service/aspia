@@ -43,6 +43,7 @@
 #include "proto/router.h"
 #include "proto/router_constants.h"
 #include "proto/router_host.h"
+#include "router/host.h"
 #include "router/router_test_worker.h"
 #include "router/settings.h"
 #include "router/shared_hosts.h"
@@ -168,6 +169,9 @@ protected:
     {
         ASSERT_TRUE(temp_dir_.isValid());
 
+        // The unapproved-host list needs hosts that are not approved automatically.
+        setAutoApproveNewHosts(false);
+
         db_path_ = temp_dir_.path() + "/router.db3";
         qputenv("ASPIA_ROUTER_CONFIG_FILE", (temp_dir_.path() + "/router.conf").toLocal8Bit());
         qputenv("ASPIA_ROUTER_DB_FILE", db_path_.toLocal8Bit());
@@ -228,6 +232,8 @@ protected:
 
     void TearDown() override
     {
+        setAutoApproveNewHosts(true);
+
         for (const std::unique_ptr<Peer>& peer : peers_)
             closePeer(peer.get());
         peers_.clear();

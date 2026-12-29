@@ -83,7 +83,7 @@ HostIdResult handleHostIdRequest(Database& database, const proto::router::HostId
 
     if (request.type() == proto::router::HostIdRequest::NEW_ID)
     {
-        // A new host is approved here (router policy, see kAutoApproveNewHosts in host.cc): the
+        // A new host is approved here (router policy, see autoApproveNewHosts in host.h): the
         // caller stores it and gives it a permanent id and a fresh key. Without auto-approval it
         // would get a temporary id until an administrator approves it.
         result.action = Action::ISSUE_TEMP_ID;

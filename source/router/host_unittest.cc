@@ -171,7 +171,7 @@ TEST_F(HostTest, NewHostIsAutoApprovedAndIsAnnounced)
         EXPECT_EQ(announced_.at(0), host.hostId());
     });
 
-    EXPECT_EQ(countRaw("SELECT COUNT(*) FROM hosts"), 0);
+    EXPECT_EQ(countRaw("SELECT COUNT(*) FROM hosts"), 1);
 }
 
 //--------------------------------------------------------------------------------------------------

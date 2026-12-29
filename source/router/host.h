@@ -30,6 +30,11 @@
 
 class Database;
 
+// Router policy: a host that asks for an id for the first time is approved automatically (on by
+// default). The tests of the list of unapproved hosts switch it off.
+void setAutoApproveNewHosts(bool enabled);
+bool autoApproveNewHosts();
+
 namespace proto::router {
 class ConnectionOffer;
 class HostIdRequest;
