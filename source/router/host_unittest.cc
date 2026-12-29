@@ -148,9 +148,9 @@ protected:
 };
 
 //--------------------------------------------------------------------------------------------------
-// A host nobody approved yet gets a temporary id and a key of its own, and nothing is written to
-// the database: the record appears only when an administrator approves it.
-TEST_F(HostTest, NewHostGetsATemporaryIdAndIsAnnounced)
+// A new host is approved automatically: it gets a permanent id and a key, the record is written to
+// the database, and the host is announced.
+TEST_F(HostTest, NewHostIsAutoApprovedAndIsAnnounced)
 {
     withHost([this](Host& host, LoopbackChannel* channel)
     {
@@ -163,7 +163,8 @@ TEST_F(HostTest, NewHostGetsATemporaryIdAndIsAnnounced)
         ASSERT_TRUE(message.has_value());
         ASSERT_TRUE(message->has_host_id_response());
         EXPECT_EQ(message->host_id_response().error_code(), proto::router::kErrorOk);
-        EXPECT_TRUE(isTempHostId(message->host_id_response().host_id()));
+        EXPECT_FALSE(isTempHostId(message->host_id_response().host_id()));
+        EXPECT_NE(message->host_id_response().host_id(), kInvalidHostId);
         EXPECT_FALSE(message->host_id_response().key().empty());
 
         ASSERT_EQ(announced_.size(), 1);

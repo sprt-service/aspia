@@ -19,6 +19,7 @@
 #include "router/host.h"
 
 #include <set>
+#include <string_view>
 
 #include "base/serialization.h"
 #include "base/crypto/generic_hash.h"
@@ -34,6 +35,16 @@
 namespace {
 
 const size_t kHostKeySize = 512;
+
+// Router policy (approved by the owner): a host that asks for an id for the first time is approved
+// automatically. Without it the id of a new host is temporary and changes on every restart until an
+// administrator approves the host.
+constexpr bool kAutoApproveNewHosts = true;
+
+std::string_view toView(const QByteArray& data)
+{
+    return std::string_view(data.constData(), static_cast<size_t>(data.size()));
+}
 const size_t kMaxTelemetrySize = 4096;
 const Seconds kMinTelemetryInterval{ 5 };
 
@@ -258,10 +269,41 @@ void Host::readHostIdRequest(const proto::router::HostIdRequest& host_id_request
 
     if (result.action == HostIdResult::Action::ISSUE_TEMP_ID)
     {
-        // The key and the temporary id belong to this connection. The key is random material
-        // handed to the host, and the id is reserved until the connection ends.
+        // The key is random material handed to the host.
         std::string key = Random::string(kHostKeySize);
-        key_hash_ = GenericHash::hash(GenericHash::Type::BLAKE2b512, key);
+        const QByteArray key_hash = GenericHash::hash(GenericHash::Type::BLAKE2b512, key);
+
+        // Auto-approval: the new host is stored at once and gets its permanent id and this key, so
+        // the id survives a restart of the host. Portable hosts keep the temporary id.
+        if (kAutoApproveNewHosts && !result.portable && database_.isValid())
+        {
+            HostStore store(database_);
+            HostId permanent_id = kInvalidHostId;
+            if (store.add(toView(key_hash), toView(result.hardware_id))
+                && store.findByKey(toView(key_hash), &permanent_id) == proto::router::kErrorOk)
+            {
+                LOG(INFO) << "New host auto-approved, host_id:" << permanent_id;
+
+                key_hash_ = key_hash;
+                host_id_ = permanent_id;
+
+                host_id_response->set_error_code(proto::router::kErrorOk);
+                host_id_response->set_host_id(host_id_);
+                host_id_response->set_key(std::move(key));
+
+                emit sig_hostIdAssigned(host_id_);
+                emit sig_notifyChanged(ClientWorker::NOTIFY_HOSTS);
+
+                sendMessage(0, serialize(message));
+                return;
+            }
+
+            LOG(ERROR) << "Auto-approval failed; the host gets a temporary id";
+        }
+
+        // Otherwise the key and the temporary id belong to this connection, and the id is reserved
+        // until the connection ends.
+        key_hash_ = key_hash;
         host_id_ = reserveTempHostId();
 
         host_id_response->set_error_code(proto::router::kErrorOk);
